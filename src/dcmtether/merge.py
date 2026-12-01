@@ -135,10 +135,12 @@ class _Member:
 
     @property
     def is_dwi(self) -> bool:
-        """Suffix ``dwi``: in the name (BIDS names), else in the sidecar (short names)."""
-        if self.nifti.name.endswith(f"_dwi{NIFTI_SUFFIX}"):
-            return True
-        return self.sidecar.get("DcmTether", {}).get("Suffix") == "dwi"
+        """Suffix ``dwi``: from the sidecar (short names, whose last name part is the
+        ProtocolName), else from the name (BIDS names, which have no ``Suffix`` there)."""
+        suffix = self.sidecar.get("DcmTether", {}).get("Suffix")
+        if suffix is not None:
+            return suffix == "dwi"
+        return self.nifti.name.endswith(f"_dwi{NIFTI_SUFFIX}")
 
     def per_volume(self) -> dict[str, list]:
         """Every sidecar key as one value per volume."""
