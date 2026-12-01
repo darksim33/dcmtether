@@ -20,8 +20,9 @@ files, compare two series, and write derivatives back as DICOM. Research use onl
 
 - **Convert** — DICOM folder → dataset (the CLI's `run`). Leave the dataset folder empty to
   write the dataset into the DICOM folder itself. "BIDS-style file names" is the `--BIDS`
-  option and "Full patient name in subject labels (BIDS names)" the `--full-name` option; both
-  are fixed for a dataset on its first conversion. Safe to run again:
+  option and "Full patient name in subject labels" the `--full-name` option (available only
+  with BIDS names; the default names always use the full name); both are fixed for a dataset
+  on its first conversion. Safe to run again:
   new series are added, failed ones retried, converted ones left alone.
 - **Merge** (experimental) — series of one measurement (e.g. one per b-value) of a converted
   dataset → one 4D NIfTI (the CLI's `merge`). Leave the series ids empty to find the groups
