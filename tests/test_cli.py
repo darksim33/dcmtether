@@ -123,7 +123,7 @@ def test_to_nii_default_names(runner, tmp_path):
     result = runner.invoke(main, ["to-nii", str(tmp_path / "ds")])
     assert result.exit_code == 0, result.output
     folder = tmp_path / "ds" / "sub-SyntheticPhantom" / "ses-20260101" / "anat"
-    assert (folder / "Phantom_01_SYNTHETIC.nii.gz").is_file()
+    assert (folder / "SyntheticPhantom_01_SYNTHETIC.nii.gz").is_file()
 
 
 def test_scan_refuses_existing_manifest(runner, tmp_path):

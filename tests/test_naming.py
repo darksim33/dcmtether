@@ -228,27 +228,27 @@ def test_subject_label_full_errors(name):
         naming.subject_label(name, full=True)
 
 
-# --- short names (the default): <FirstName>_<NN>_<ProtocolName> --------------------------------
+# --- short names (the default): <LastnameFirstname>_<NN>_<ProtocolName> ----------------------
 
 
 @pytest.mark.parametrize(
     ("name", "label"),
     [
-        ("MÜLLER^THOMAS", "Thomas"),
-        ("Strauß^Jürgen", "Juergen"),
-        ("van der Berg^Anna-Lena", "Annalena"),
-        ("DOE^JOHN^MIDDLE^DR^JR", "John"),  # given name only
-        ("Study01^Sub-007", "Sub007"),  # digits kept
+        ("MÜLLER^THOMAS", "MuellerThomas"),
+        ("Strauß^Jürgen", "StraussJuergen"),
+        ("van der Berg^Anna-Lena", "VanderbergAnnalena"),
+        ("DOE^JOHN^MIDDLE^DR^JR", "DoeJohn"),  # no middle name
+        ("Study01^Sub-007", "Study01Sub007"),  # digits kept
     ],
 )
-def test_given_name_label(name, label):
-    assert naming.given_name_label(name) == label
+def test_family_given_label(name, label):
+    assert naming.family_given_label(name) == label
 
 
 @pytest.mark.parametrize("name", [None, "", "PHANTOM_QA", "DOE^", "DOE^李", "DOE^-"])
 def test_no_given_name_label(name):
     """No usable given name: the caller falls back to the subject label."""
-    assert naming.given_name_label(name) is None
+    assert naming.family_given_label(name) is None
 
 
 @pytest.mark.parametrize(

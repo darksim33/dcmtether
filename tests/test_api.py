@@ -185,7 +185,10 @@ def test_default_file_names(tmp_path):
     write_series(_series(1), src / "a")
     assert dt.run(src, tmp_path / "dataset").ok
     [row] = output_rows(tmp_path / "dataset")
-    assert row["nifti_path"] == "sub-SyntheticPhantom/ses-20260101/anat/Phantom_01_SYNTHETIC.nii.gz"
+    assert (
+        row["nifti_path"]
+        == "sub-SyntheticPhantom/ses-20260101/anat/SyntheticPhantom_01_SYNTHETIC.nii.gz"
+    )
 
 
 def test_bids_file_names(tmp_path):

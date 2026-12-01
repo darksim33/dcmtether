@@ -346,8 +346,8 @@ def test_short_names_that_differ_only_in_case_are_numbered(tmp_path):
     result = _run(tmp_path / "src", tmp_path / "dataset")
     assert result.exit_code == 0, result.output
     assert sorted(_names(tmp_path / "dataset").values()) == [
-        "Phantom_01_Sag_T1_02.nii.gz",
-        "Phantom_01_sag_T1_01.nii.gz",
+        "SyntheticPhantom_01_Sag_T1_02.nii.gz",
+        "SyntheticPhantom_01_sag_T1_01.nii.gz",
     ]
     assert "duplicate name: series #1, #2 map to the same name" in result.output
 

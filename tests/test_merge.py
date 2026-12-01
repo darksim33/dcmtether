@@ -66,7 +66,7 @@ def test_one_series_per_b_value_is_merged(tmp_path):
         "ses-20260101",
         "dwi",
     )
-    assert path.name == "Phantom_05_ep2d_ivim_merged.nii.gz"  # the first series' name
+    assert path.name == "SyntheticPhantom_05_ep2d_ivim_merged.nii.gz"  # the first series' name
     merged = nib.load(path)
     assert merged.shape[3] == 3
     by_number = {
@@ -101,8 +101,12 @@ def test_merging_again_does_not_overwrite(tmp_path):
 @pytest.mark.parametrize(
     ("name", "sidecar", "expected"),
     [
-        ("Phantom_05_ep2d_dwi.nii.gz", {"DcmTether": {"Suffix": "ADC"}}, False),  # short name
-        ("Phantom_05_ep2d.nii.gz", {"DcmTether": {"Suffix": "dwi"}}, True),  # short name
+        (
+            "SyntheticPhantom_05_ep2d_dwi.nii.gz",
+            {"DcmTether": {"Suffix": "ADC"}},
+            False,
+        ),  # short name
+        ("SyntheticPhantom_05_ep2d.nii.gz", {"DcmTether": {"Suffix": "dwi"}}, True),  # short name
         ("sub-A_ses-1_ser-05_dwi.nii.gz", {"DcmTether": {}}, True),  # BIDS name
         ("sub-A_ses-1_ser-05_ADC.nii.gz", {"DcmTether": {}}, False),  # BIDS name
     ],
@@ -270,7 +274,7 @@ def test_merged_tether_writes_the_source_series_back(tmp_path):
     dataset = _dataset(tmp_path, *series)
     [group] = dt.merge_series(dataset).groups
     assert group.tether_path is not None and group.no_tether is None
-    assert group.tether_path.name == "Phantom_05_ep2d_ivim_merged.tether.json"
+    assert group.tether_path.name == "SyntheticPhantom_05_ep2d_ivim_merged.tether.json"
 
     rebuilt = tmp_path / "rebuilt"
     written = dt.to_dcm(group.path, rebuilt).paths

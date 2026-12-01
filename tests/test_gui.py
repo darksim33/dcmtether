@@ -187,7 +187,7 @@ def test_convert_rebuild_and_compare(app, tmp_path):
 @pytest.mark.parametrize(
     ("bids", "expected"),
     [
-        (False, "sub-SyntheticPhantom/ses-20260101/anat/Phantom_01_SYNTHETIC.nii.gz"),
+        (False, "sub-SyntheticPhantom/ses-20260101/anat/SyntheticPhantom_01_SYNTHETIC.nii.gz"),
         (
             True,
             "sub-SynthPhant/ses-20260101/anat/"

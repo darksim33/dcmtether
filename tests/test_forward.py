@@ -32,7 +32,7 @@ from dcmtether.scanning import scan
 
 # Synthetic defaults: PatientName "Synthetic^Phantom", StudyDate 20260101, description
 # "SYNTHETIC", no ProtocolName, TR 500 / TE 15 → T1w by parameters.
-DEFAULT_STEM = "Phantom_01_SYNTHETIC"
+DEFAULT_STEM = "SyntheticPhantom_01_SYNTHETIC"
 DEFAULT_DIR = Path("sub-SyntheticPhantom/ses-20260101/anat")
 # The same series with --BIDS.
 BIDS_STEM = "sub-SynthPhant_ses-20260101_acq-SYNTHETIC_ser-01_T1w"
@@ -760,19 +760,19 @@ def test_default_names_are_short(tmp_path):
     assert [o.ok for o in convert_dataset(dataset)] == [True]
     folder = dataset / "sub-SyntheticPhantom" / "ses-20260101" / "anat"
     assert sorted(p.name for p in folder.iterdir()) == [
-        "Phantom_01_SYNTHETIC.json",
-        "Phantom_01_SYNTHETIC.nii.gz",
-        "Phantom_01_SYNTHETIC.tether.json",
+        "SyntheticPhantom_01_SYNTHETIC.json",
+        "SyntheticPhantom_01_SYNTHETIC.nii.gz",
+        "SyntheticPhantom_01_SYNTHETIC.tether.json",
     ]
     assert _file_names(dataset) == [("short",)]
     assert _subject_names(dataset) == [("full",)]  # short names: never abbreviated
-    assert "<FirstName>_<SeriesNumber>" in (dataset / "README.md").read_text("utf-8")
+    assert "<LastnameFirstname>_<SeriesNumber>" in (dataset / "README.md").read_text("utf-8")
 
 
 def test_short_names_use_the_full_protocol_name(tmp_path):
     series = _named_series("t2_tse_tra_fs_384 long protocol", "sag PD fs")
     stem, sidecar = _converted_stem_and_sidecar(tmp_path, series)
-    assert stem == "Phantom_01_t2_tse_tra_fs_384_long_protocol"
+    assert stem == "SyntheticPhantom_01_t2_tse_tra_fs_384_long_protocol"
     info = sidecar["DcmTether"]
     assert info["NameSource"] == "ProtocolName"
     # The suffix is still classified (folder, sidecar), from the description as before.
@@ -782,13 +782,13 @@ def test_short_names_use_the_full_protocol_name(tmp_path):
 
 def test_short_names_fall_back_to_the_series_description(tmp_path):
     stem, sidecar = _converted_stem_and_sidecar(tmp_path, _named_series(None, "sag PD fs"))
-    assert stem == "Phantom_01_sag_PD_fs"
+    assert stem == "SyntheticPhantom_01_sag_PD_fs"
     assert sidecar["DcmTether"]["NameSource"] == "SeriesDescription"
 
 
 def test_short_name_without_protocol_and_description(tmp_path):
     stem, sidecar = _converted_stem_and_sidecar(tmp_path, _named_series(None, ""))
-    assert stem == "Phantom_01"
+    assert stem == "SyntheticPhantom_01"
     assert "NameSource" not in sidecar["DcmTether"]
     assert sidecar["DcmTether"]["Suffix"] == "T1w"
 
@@ -801,7 +801,7 @@ def test_short_diffusion_goes_to_dwi(tmp_path):
         "sub-SyntheticPhantom",
         "ses-20260101",
         "dwi",
-        "Phantom_01_SYNTHETIC.nii.gz",
+        "SyntheticPhantom_01_SYNTHETIC.nii.gz",
     )
     assert _sidecar_of(nifti)["DcmTether"]["Suffix"] == "dwi"
 
@@ -812,10 +812,10 @@ def test_short_names_without_given_name_use_the_subject_label(tmp_path):
     rows = sorted(output_rows(dataset), key=lambda r: r["series_id"])
     assert [r["nifti_path"] for r in rows] == [
         "sub-Phantomqa/ses-20260101/anat/Phantomqa_01_t1.nii.gz",
-        "sub-DoeJane/ses-20260101/anat/Jane_01_t1.nii.gz",
+        "sub-DoeJane/ses-20260101/anat/DoeJane_01_t1.nii.gz",
     ]
     sources = [_sidecar_of(dataset / r["nifti_path"])["DcmTether"] for r in rows]
-    assert [info["FirstNameSource"] for info in sources] == ["Subject", "GivenName"]
+    assert [info["FirstNameSource"] for info in sources] == ["Subject", "FamilyGivenName"]
 
 
 def test_subject_label_fallback_keeps_the_clash_number(tmp_path):
@@ -838,8 +838,8 @@ def test_given_names_are_not_numbered_on_a_subject_clash(tmp_path):
     dataset = _dataset(tmp_path, a, b)
     assert all(o.ok for o in convert_dataset(dataset))
     assert sorted(r["nifti_path"] for r in output_rows(dataset)) == [
-        "sub-PhantomQa01/ses-20260101/anat/Qa_01_t1.nii.gz",
-        "sub-PhantomQa02/ses-20260101/anat/Qa_01_t1.nii.gz",
+        "sub-PhantomQa01/ses-20260101/anat/PhantomQa_01_t1.nii.gz",
+        "sub-PhantomQa02/ses-20260101/anat/PhantomQa_01_t1.nii.gz",
     ]
 
 
@@ -851,7 +851,7 @@ def test_short_duplicates_are_numbered_at_the_end(tmp_path):
     assert [o.warning for o in outcomes] == [
         "duplicate name: series #1, #2 map to the same name, numbered _01.._02"
     ] * 2
-    assert _stems(dataset) == ["Jane_01_t1_a_01", "Jane_01_t1_a_02"]
+    assert _stems(dataset) == ["DoeJane_01_t1_a_01", "DoeJane_01_t1_a_02"]
     assert convert_dataset(dataset) == []
 
 
@@ -863,8 +863,8 @@ def test_short_names_in_other_sessions_are_no_duplicates(tmp_path):
     assert all(o.ok and o.warning is None for o in outcomes)
     paths = sorted(r["nifti_path"] for r in output_rows(dataset))
     assert paths == [
-        "sub-DoeJane/ses-20260101/anat/Jane_01_t1.nii.gz",
-        "sub-DoeJane/ses-20260202/anat/Jane_01_t1.nii.gz",
+        "sub-DoeJane/ses-20260101/anat/DoeJane_01_t1.nii.gz",
+        "sub-DoeJane/ses-20260202/anat/DoeJane_01_t1.nii.gz",
     ]
 
 
@@ -874,7 +874,7 @@ def test_short_names_of_split_series_end_with_the_chunk(tmp_path):
     stems = _stems(dataset)
     assert len(stems) == 3
     for n, stem in enumerate(stems, start=1):
-        assert stem.startswith("Phantom_") and stem.endswith(f"_chunk-{n}")
+        assert stem.startswith("SyntheticPhantom_") and stem.endswith(f"_chunk-{n}")
 
 
 def test_bids_names_with_the_flag(tmp_path):
@@ -950,7 +950,7 @@ def test_older_manifests_keep_bids_names_once_converted(tmp_path, converted, nam
     update_manifest(dataset, scan(tmp_path / "src"))
     assert all(o.ok for o in convert_dataset(dataset))
     assert _file_names(dataset) == [(names,)]
-    expected = "sub-DoeJane_ses-20260202_acq-t1_ser-01_T1w" if converted else "Jane_01_t1"
+    expected = "sub-DoeJane_ses-20260202_acq-t1_ser-01_T1w" if converted else "DoeJane_01_t1"
     assert expected in _stems(dataset)
 
 
