@@ -170,7 +170,8 @@ def set_subject_names(db: sqlite3.Connection, value: str) -> None:
         db.execute("INSERT INTO meta (key, value) VALUES ('subject_names', ?)", (value,))
 
 
-#: ``meta.file_names``: short file names (``<Given>_<NN>_<ProtocolName>``) or BIDS-style ones.
+#: ``meta.file_names``: short file names (``<LastnameFirstname>_<NN>_<ProtocolName>``) or
+#: BIDS-style ones.
 SHORT_NAMES = "short"
 BIDS_NAMES = "bids"
 

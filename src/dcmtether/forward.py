@@ -92,7 +92,7 @@ class Planned:
     subject_base: str | None = None
     #: BIDS-style file names; else short ones (``<first>_<ser>[_<sequence>]``).
     bids: bool = True
-    #: Short names: the given name (else the subject label) and where it came from, and the
+    #: Short names: family + given name (else the subject label) and where it came from, and the
     #: sequence name (from ProtocolName, else SeriesDescription) and the keyword it came from.
     first: str | None = None
     first_source: str | None = None
@@ -242,7 +242,7 @@ def plan_labels(
     """Subject/session labels and file stems for the series still to convert (``inputs``),
     with clash detection against each other and against the ``converted`` series.
 
-    ``bids``: BIDS-style file names; else short ones (``<GivenName>_<NN>_<ProtocolName>``),
+    ``bids``: BIDS-style file names; else short ones (``<LastnameFirstname>_<NN>_<ProtocolName>``),
     whose subject labels are always the full name. ``full_name``: subject labels from the full
     patient name instead of 5+5 letters.
     """
@@ -339,8 +339,8 @@ def plan_labels(
         else:
             # No given name (phantoms, study codes): the subject label as it is, clash number
             # included, since then that number alone tells two patients' files apart.
-            first = naming.given_name_label(item.patient_name)
-            first_source = "GivenName" if first is not None else "Subject"
+            first = naming.family_given_label(item.patient_name)
+            first_source = "FamilyGivenName" if first is not None else "Subject"
             first = first or subjects[sid]
             sequence_text, name_source = naming.protocol_text(
                 item.protocol_name, item.series_description
@@ -651,7 +651,7 @@ def sidecar(
     With ``ornt`` (DICOM order → NIfTI axes), InPlanePhaseEncodingDirection is also given as
     ``PhaseEncodingAxis`` of the NIfTI. With ``short_names`` (the file name does not show the
     suffix), the suffix is listed as ``Suffix``, the sequence name's source as ``NameSource``
-    and the first name's (``GivenName`` or ``Subject``) as ``FirstNameSource``.
+    and the name's (``FamilyGivenName`` or ``Subject``) as ``FirstNameSource``.
     """
     firsts: dict[int, pydicom.Dataset] = {}
     for ds, index in zip(datasets, indices, strict=True):
@@ -853,16 +853,17 @@ _README_BIDS = """\
 _README_SHORT = """\
 ## File names
 
-    <FirstName>_<SeriesNumber>[_<ProtocolName>][_<XX>][_chunk-<n>]
+    <LastnameFirstname>_<SeriesNumber>[_<ProtocolName>][_<XX>][_chunk-<n>]
 
 - folder `sub-`: family + given + middle name in full (ASCII, CamelCase, digits kept).
   Different PatientIDs with the same label (e.g. phantoms, study codes as names) are numbered
   `01`, `02`, ... in manifest order (`sub-PhantomQa01`); a converted patient keeps its label.
 - folder `ses-`: StudyDate `YYYYMMDD`; `THHMM` from StudyTime is appended only when one subject
   has several studies on the same day.
-- `<FirstName>`: the given name in full (ASCII, digits kept); without one (e.g. phantoms,
-  study codes) the subject label, clash number included (`Phantomqa01_03_t1_vibe`). Which one
-  is recorded in the sidecar under `DcmTether.FirstNameSource` (`GivenName`/`Subject`).
+- `<LastnameFirstname>`: family + given name in full, no middle name (ASCII, CamelCase, digits
+  kept); without a given name (e.g. phantoms, study codes) the subject label, clash number
+  included (`Phantomqa01_03_t1_vibe`). Which one is recorded in the sidecar under
+  `DcmTether.FirstNameSource` (`FamilyGivenName`/`Subject`).
 - `<SeriesNumber>`: at least two digits.
 - `<ProtocolName>`: ProtocolName (else SeriesDescription) in full, with every run of characters
   other than letters, digits and `-` replaced by one `_`; left out if there is neither. The

@@ -29,7 +29,7 @@ _bids = click.option(
     "bids",
     is_flag=True,
     help="BIDS-style file names (sub-..._ses-..._acq-..._ser-NN_<suffix>) instead of "
-    "<GivenName>_<NN>_<ProtocolName>; fixed for a dataset on its first conversion.",
+    "<LastnameFirstname>_<NN>_<ProtocolName>; fixed for a dataset on its first conversion.",
 )
 _full_name = click.option(
     "--full-name",
@@ -108,7 +108,7 @@ def to_nii(dataset: Path, bids: bool, full_name: bool, verbose: bool) -> None:
     """Convert scanned series in DATASET to NIfTI + tether.json.
 
     Converts every 'supported' or 'split' series not converted yet; failed ones are retried.
-    Files are named <GivenName>_<NN>_<ProtocolName> in sub-<FullName>/ses-<StudyDate>/ (or
+    Files are named <LastnameFirstname>_<NN>_<ProtocolName> in sub-<FullName>/ses-<StudyDate>/ (or
     BIDS-style with --BIDS). File and folder names contain patient names and study dates, so
     the dataset must not be shared as is.
     """

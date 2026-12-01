@@ -2,7 +2,7 @@
 
 Short (the default), in ``sub-<FamilyGivenMiddle>/ses-<YYYYMMDD[THHMM]>/<datatype>/``::
 
-    <GivenName | subject label>_<NN>[_<ProtocolName>][_<XX>][_chunk-<n>]
+    <FamilyGivenName | subject label>_<NN>[_<ProtocolName>][_<XX>][_chunk-<n>]
 
 BIDS-inspired (``--BIDS``)::
 
@@ -75,16 +75,17 @@ def subject_label(patient_name: str | PersonName | None, full: bool = False) -> 
     return label
 
 
-def given_name_label(patient_name: str | PersonName | None) -> str | None:
-    """``MÜLLER^THOMAS`` → ``Thomas``: the whole given name, digits kept (short file names).
+def family_given_label(patient_name: str | PersonName | None) -> str | None:
+    """``MÜLLER^THOMAS`` → ``MuellerThomas``: whole family + given name, digits kept (short names).
 
-    ``None`` if there is no usable given name (e.g. ``PHANTOM_QA``); callers then use the
-    subject label instead.
+    The middle name is left out. ``None`` if there is no usable given name (e.g.
+    ``PHANTOM_QA``); callers then use the subject label instead.
     """
     if not patient_name:
         return None
     name = patient_name if isinstance(patient_name, PersonName) else PersonName(patient_name)
-    return _full_name_part(name.given_name) or None
+    given = _full_name_part(name.given_name)
+    return _full_name_part(name.family_name) + given if given else None
 
 
 def session_label(

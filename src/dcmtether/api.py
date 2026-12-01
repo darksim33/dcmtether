@@ -260,7 +260,7 @@ def to_nii(
     """Convert the scanned series of ``dataset`` to NIfTI + tether.json.
 
     Converts every ``supported`` or ``split`` series not converted yet; failed ones are
-    retried. Files are named ``<GivenName>_<NN>_<ProtocolName>`` in
+    retried. Files are named ``<LastnameFirstname>_<NN>_<ProtocolName>`` in
     ``sub-<FullName>/ses-<StudyDate>/``; ``bids`` gives BIDS-style names instead, whose subject
     labels use 5+5 letters of the name unless ``full_name``. Both are fixed for a dataset on its
     first conversion. File and folder names contain patient names and study dates.
