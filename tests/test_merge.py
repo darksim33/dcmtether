@@ -98,6 +98,24 @@ def test_merging_again_does_not_overwrite(tmp_path):
     assert first.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    ("name", "sidecar", "expected"),
+    [
+        ("Phantom_05_ep2d_dwi.nii.gz", {"DcmTether": {"Suffix": "ADC"}}, False),  # short name
+        ("Phantom_05_ep2d.nii.gz", {"DcmTether": {"Suffix": "dwi"}}, True),  # short name
+        ("sub-A_ses-1_ser-05_dwi.nii.gz", {"DcmTether": {}}, True),  # BIDS name
+        ("sub-A_ses-1_ser-05_ADC.nii.gz", {"DcmTether": {}}, False),  # BIDS name
+    ],
+)
+def test_dwi_is_read_from_the_sidecar_before_the_name(name, sidecar, expected):
+    from dcmtether.merge import _Member
+
+    member = _Member(
+        1, 5, "sub", "ses", None, Path(name), sidecar, None, (2, 2, 2), np.eye(4), Path("t"), "a"
+    )
+    assert member.is_dwi is expected
+
+
 def test_repeated_b_values_are_not_merged_automatically(tmp_path):
     dataset = _dataset(tmp_path, _b_series(800, 5), _b_series(800, 6))
     [group] = dt.merge_series(dataset).groups

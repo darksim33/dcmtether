@@ -204,6 +204,16 @@ def test_convert_file_names(app, tmp_path, bids, expected):
     assert [r["nifti_path"] for r in output_rows(tmp_path / "dataset")] == [expected]
 
 
+def test_full_name_option_needs_bids_names(app):
+    assert app.full_name_check.instate(["disabled"])
+    app.bids.set(True)
+    app._bids_changed()
+    assert not app.full_name_check.instate(["disabled"])
+    app.bids.set(False)
+    app._bids_changed()
+    assert app.full_name_check.instate(["disabled"])
+
+
 def test_failures_and_errors(app, tmp_path):
     src = tmp_path / "src"
     series = make_series()
