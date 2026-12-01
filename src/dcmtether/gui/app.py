@@ -188,15 +188,19 @@ class App:
         ttk.Label(frame, text="Empty: written into the DICOM folder.", style="Hint.TLabel").grid(
             row=3, column=1, sticky="w", padx=4
         )
-        ttk.Checkbutton(frame, text="BIDS-style file names", variable=self.bids).grid(
-            row=4, column=1, sticky="w", padx=4
-        )
         ttk.Checkbutton(
-            frame,
-            text="Full patient name in subject labels (BIDS names)",
-            variable=self.full_name,
-        ).grid(row=5, column=1, sticky="w", padx=4)
+            frame, text="BIDS-style file names", variable=self.bids, command=self._bids_changed
+        ).grid(row=4, column=1, sticky="w", padx=4)
+        self.full_name_check = ttk.Checkbutton(
+            frame, text="Full patient name in subject labels", variable=self.full_name
+        )
+        self.full_name_check.grid(row=5, column=1, sticky="w", padx=4)
+        self._bids_changed()
         self._run_button(frame, 6, "Convert", self.convert)
+
+    def _bids_changed(self) -> None:
+        # Short file names always use the full name: the option only applies to BIDS names.
+        self.full_name_check.state(["!disabled"] if self.bids.get() else ["disabled"])
 
     def _merge_tab(self, tabs: ttk.Notebook) -> None:
         frame = self._tab(
