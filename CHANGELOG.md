@@ -7,6 +7,8 @@ file formats).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Added
 
 - Phase encoding in the sidecar: `InPlanePhaseEncodingDirection` (`ROW`/`COL`, as stored; for
@@ -26,9 +28,9 @@ file formats).
 
 - **Shorter default file names** (#17): `<LastnameFirstname>_<SeriesNumber>_<ProtocolName>`, e.g.
   `sub-MuellerThomas/ses-20260314/anat/MuellerThomas_05_t2_tse_tra_fs_384.nii.gz`. The folders stay
-  as they were, but subject labels are the full name (as with `--full-name`). The family + given name (no middle name)
-  and ProtocolName (else SeriesDescription) are used in full, never cut; there is no contrast
-  suffix in the name. Duplicates and chunks are marked at the end (`_02`, `_chunk-1`). When
+  as they were, but subject labels are the full name (as with `--full-name`). The family +
+  given name (no middle name) and ProtocolName (else SeriesDescription) are used in full, never
+  cut; there is no contrast suffix in the name. Duplicates and chunks are marked at the end (`_02`, `_chunk-1`). When
   PatientName has no given name (phantoms, study codes), the subject label takes its place,
   clash number included (`sub-Phantomqa01/…/Phantomqa01_03_t1_vibe.nii.gz`).
   `--full-name` now only matters with `--BIDS`.
@@ -190,7 +192,8 @@ First release. Research use only — not for clinical or diagnostic use.
 - The dataset identifies patients, through file names, the manifest and the tethers. Do not
   share it as is.
 
-[Unreleased]: https://github.com/darksim33/dcmtether/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/darksim33/dcmtether/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/darksim33/dcmtether/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/darksim33/dcmtether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/darksim33/dcmtether/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/darksim33/dcmtether/releases/tag/v0.1.0
