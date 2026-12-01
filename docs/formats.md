@@ -20,16 +20,16 @@ dataset/
 
 Two forms; a dataset keeps the one it was first converted with (stored in the manifest).
 
-### Default: `<FirstName>_<SeriesNumber>[_<ProtocolName>][_<XX>][_chunk-<n>]`
+### Default: `<LastnameFirstname>_<SeriesNumber>[_<ProtocolName>][_<XX>][_chunk-<n>]`
 
 In `sub-<FamilyGivenMiddle>/ses-<session>/anat|dwi/`, e.g.
-`sub-MuellerThomas/ses-20260314/anat/Thomas_05_t2_tse_tra_fs_384.nii.gz`.
+`sub-MuellerThomas/ses-20260314/anat/MuellerThomas_05_t2_tse_tra_fs_384.nii.gz`.
 
 | Part | Content |
 |---|---|
 | `sub-` (folder) | family + given + middle name in full, ASCII, CamelCase, digits included — **identifies the patient** |
 | `ses-` (folder) | StudyDate `YYYYMMDD`; `THHMM` from StudyTime only when one subject has several studies that day |
-| `<FirstName>` | the given name in full (ASCII, digits kept); without one (phantoms, study codes such as `PHANTOM_QA`) the subject folder's label, clash number included (`Phantomqa01_03_t1_vibe`) |
+| `<LastnameFirstname>` | family + given name in full, no middle name (ASCII, CamelCase, digits kept); without a given name (phantoms, study codes such as `PHANTOM_QA`) the subject folder's label, clash number included (`Phantomqa01_03_t1_vibe`) |
 | `<SeriesNumber>` | at least two digits |
 | `<ProtocolName>` | ProtocolName (else SeriesDescription) in full, never cut: every run of characters other than letters, digits and `-` becomes one `_`; left out if there is neither |
 | `_XX` | counter `01`, `02`, … only for series that would otherwise share a name in one session (e.g. same ProtocolName and SeriesNumber), in manifest order |
@@ -74,9 +74,9 @@ Name clashes are never resolved silently:
 - Different PatientIDs giving the same `sub-` label (e.g. phantoms or study codes in
   PatientName) get a two-digit number appended, `sub-PhantQa01`, `sub-PhantQa02`, …, in the
   manifest order of each patient's first series, reported as a warning. A patient converted
-  before the clash appeared keeps its label; its number is not reused. The given name in the
+  before the clash appeared keeps its label; its number is not reused. The family + given name in the
   default file names is not numbered: the subject folders already tell the patients apart. A
-  subject label used in place of a missing given name keeps its number (`Phantomqa01_…`,
+  subject label used in place of a missing name keeps its number (`Phantomqa01_…`,
   `Phantomqa02_…`), since then it alone tells the two patients' files apart.
 - Series sharing a file name are numbered (`_XX`) and reported as a warning. Names that
   differ only in upper/lower case count as the same name.
@@ -124,7 +124,7 @@ identifiers. `DcmTether` holds tool information: `Version`, `Suffix` (default fi
 only: the series type, which the name does not show), `SuffixRule`, `AcqSource` (`--BIDS`:
 SeriesDescription/ProtocolName, the source of `acq-`), `NameSource` (default file names:
 ProtocolName/SeriesDescription, the source of the sequence name), `FirstNameSource` (default
-file names: `GivenName`, or `Subject` when the subject label stood in), `Duplicate` (the `_XX`
+file names: `FamilyGivenName`, or `Subject` when the subject label stood in), `Duplicate` (the `_XX`
 counter), `DiffusionSource`, `Chunk`,
 for 4D series `VolumeKey` (the DICOM attribute that tells the volumes apart), and
 `PerVolume` (values that differ between volumes, and diffusion values; see below).

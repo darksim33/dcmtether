@@ -20,13 +20,13 @@ file formats).
   on its first conversion; refused for a dataset already converted with the default names.
 - Sidecar keys for the default names: `DcmTether.Suffix` (the series type, e.g. `dwi`, `T1w`,
   which the name no longer shows), `DcmTether.NameSource` (ProtocolName or
-  SeriesDescription) and `DcmTether.FirstNameSource` (`GivenName` or `Subject`).
+  SeriesDescription) and `DcmTether.FirstNameSource` (`FamilyGivenName` or `Subject`).
 
 ### Changed
 
-- **Shorter default file names** (#17): `<FirstName>_<SeriesNumber>_<ProtocolName>`, e.g.
-  `sub-MuellerThomas/ses-20260314/anat/Thomas_05_t2_tse_tra_fs_384.nii.gz`. The folders stay
-  as they were, but subject labels are the full name (as with `--full-name`). The given name
+- **Shorter default file names** (#17): `<LastnameFirstname>_<SeriesNumber>_<ProtocolName>`, e.g.
+  `sub-MuellerThomas/ses-20260314/anat/MuellerThomas_05_t2_tse_tra_fs_384.nii.gz`. The folders stay
+  as they were, but subject labels are the full name (as with `--full-name`). The family + given name (no middle name)
   and ProtocolName (else SeriesDescription) are used in full, never cut; there is no contrast
   suffix in the name. Duplicates and chunks are marked at the end (`_02`, `_chunk-1`). When
   PatientName has no given name (phantoms, study codes), the subject label takes its place,

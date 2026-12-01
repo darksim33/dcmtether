@@ -37,7 +37,7 @@ Only the names listed on this page (`dcmtether.__all__`) are the API. Modules su
 ### `run(source, output=None, *, bids=False, full_name=False, log=True, progress=None)` → `RunResult`
 
 Scan `source` and convert it into a dataset; safe to call again ([usage](usage.md#converting)).
-The dataset is `output`, or `source` itself. Files are named `<FirstName>_<NN>_<ProtocolName>`;
+The dataset is `output`, or `source` itself. Files are named `<LastnameFirstname>_<NN>_<ProtocolName>`;
 `bids=True` names them the BIDS-inspired way, and `full_name=True` then uses the full patient
 name in their subject labels (the `--BIDS` and `--full-name` options; both fixed for a dataset
 on its first conversion, see [formats](formats.md#file-names)).

@@ -40,9 +40,9 @@ different SOURCE for an existing dataset is refused. `--verbose` lists every con
 `series #3 (24 instances, body part ABDOMEN) supported` (`body part not set` if the tag is
 empty). On a later run only the new and rescanned series are listed.
 
-Files are named `<FirstName>_<SeriesNumber>_<ProtocolName>` in a folder per patient (full
+Files are named `<LastnameFirstname>_<SeriesNumber>_<ProtocolName>` in a folder per patient (full
 family, given and middle name) and study date, e.g.
-`sub-MuellerThomas/ses-20260314/anat/Thomas_05_t2_tse_tra_fs_384.nii.gz`. ProtocolName is used
+`sub-MuellerThomas/ses-20260314/anat/MuellerThomas_05_t2_tse_tra_fs_384.nii.gz`. ProtocolName is used
 in full (else SeriesDescription), with unsafe characters replaced by `_`. When PatientName has
 no given name (phantoms, study codes), the subject folder's label takes its place:
 `sub-Phantomqa/ses-20260314/anat/Phantomqa_03_t1_vibe.nii.gz`.
