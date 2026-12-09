@@ -145,7 +145,8 @@ Write `map` (e.g. ADC, QSM) as a DICOM Parametric Map file `output`. `PmapResult
 ### `to_mr(nifti, derivative, metadata, output, *, uid_root=None, uid_source=False, log=True)` → `DerivedMRResult`
 
 Write a label map (SEG template) or map (parametric map template) as classic derived MR
-images into the folder `output`, for PACS without SEG / Parametric Map support.
+images into the folder `output`, for PACS without SEG / Parametric Map support and for
+ITK/GDCM-based viewers. Classic and enhanced (multi-frame) sources, 3D or 4D.
 `DerivedMRResult`: `paths`, `kind` (`"labels"` or `"map"`), `max_error`, `rounded`
 (the error comes only from rounding the rescale values, not from quantizing a float map) and
 `uid_fallback`.

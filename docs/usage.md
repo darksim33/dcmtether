@@ -175,9 +175,9 @@ Examples are a T2* map of a multi-echo series or an ADC map of a diffusion serie
 - `to-mr` builds each image from the header of the first volume's image at that slice. Values
   that differ between the volumes there describe one volume only (echo time, b-value, time
   point, acquisition time, …), so they are written empty.
-- Enhanced (multi-frame) sources need each volume in one file. Both common layouts work: all
-  volumes in one file (Philips, Canon) and one file per volume (Siemens XA). `to-mr` does not
-  take enhanced sources.
+- `to-seg` and `to-pmap` need each volume of an enhanced (multi-frame) source in one file.
+  Both common layouts work: all volumes in one file (Philips, Canon) and one file per volume
+  (Siemens XA). `to-mr` takes any layout, also volumes split over several files.
 
 ### UIDs of derived objects
 
@@ -224,7 +224,21 @@ DERIVED\SECONDARY`. METADATA decides the kind: a SEG template writes label value
 keep their stored values; if the scaling does not fit the 16 characters of a DICOM decimal
 string, "Rescale rounded to DS precision: max error …" is printed. Float maps are
 **quantized to 16 bits** ("Quantized to 16 bits: max error …"). `to-pmap` is the exact
-form.
+form. Unlike Parametric Maps with float values, these images open in ITK/GDCM-based viewers
+(ITK-SNAP, 3D Slicer).
+
+Enhanced (multi-frame) sources work too, 3D and 4D, in any file layout. Each image is built
+from the frame at its slice (first volume), flattened into classic attributes: patient,
+study, series, equipment and frame of reference come from the multi-frame instance; position,
+orientation, pixel spacing, slice thickness and spacing, and where present echo time,
+repetition time, flip angle, inversion time and echo train length from the frame's functional
+groups. ScanningSequence and SequenceVariant, which enhanced images do not have, are derived
+from the pulse sequence elements (EchoPulseSequence → `SE`/`GR`, inversion recovery → `IR`,
+echo planar → `EP`; steady state, spoiling, segmented k-space, magnetization transfer and
+phase oversampling → `SS`/`TRSS`, `SP`, `SK`, `MTC`, `OSP`). Multi-frame and enhanced-only
+elements are left out. SourceImageSequence references the multi-frame instance with the frame
+number of every volume at that slice. Every frame must lie on its slice of the source NIfTI
+grid, else nothing is written.
 
 ## Logs
 

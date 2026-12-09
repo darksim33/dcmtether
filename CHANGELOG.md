@@ -17,11 +17,24 @@ file formats).
     the first volume gives the geometry.
   - Enhanced (multi-frame) sources work for SEG and Parametric Map when each volume lies in
     one file: all volumes in one file (Philips, Canon) or one file per volume (Siemens XA).
-  - `to-mr` still takes classic sources only. It writes values that differ between the
-    volumes (echo time, b-value, time point, …) empty.
+  - `to-mr` writes values that differ between the volumes (echo time, b-value, time point,
+    …) empty.
   - `n_sources` ("on N source images") counts the source files of every volume.
   - For 4D sources the new UIDs also depend on the referenced source images, so a map on a
     merged NIfTI and the same map on its first series get different UIDs.
+- `to-mr` accepts enhanced (multi-frame) sources, 3D and 4D, in any file layout (all volumes
+  in one file, one file per volume, or volumes split over several files). It still writes one
+  classic MR image per slice, which ITK/GDCM-based viewers (ITK-SNAP, 3D Slicer) can open,
+  unlike float Parametric Maps.
+  - Each image is the frame at its slice (first volume) flattened into classic attributes:
+    position, orientation, pixel spacing, slice thickness/spacing, echo and repetition time,
+    flip angle, inversion time, echo train length. ScanningSequence and SequenceVariant are
+    derived from the pulse sequence elements; multi-frame and enhanced-only elements are
+    left out.
+  - SourceImageSequence references the multi-frame instances with ReferencedFrameNumber, for
+    every volume's frame at that slice.
+  - Every frame is checked against the source NIfTI's grid; a source that cannot be
+    flattened is refused with a message and nothing is written.
 
 ## [0.4.0] - 2026-12-01
 
