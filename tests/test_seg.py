@@ -10,6 +10,7 @@ import numpy as np
 import pydicom
 import pytest
 from click.testing import CliRunner
+from derivatives import check_references, series_files, source_views
 from pydicom.uid import RLELossless
 from roundtrip import SPECS, forward
 from synthetic import SeriesSpec, compressed, make_4d, make_enhanced, make_series, write_series
@@ -222,6 +223,58 @@ def test_seg_from_enhanced_source_with_per_frame_geometry(tmp_path):
     _check_volume(out, labels, nib.load(nifti).affine)
 
 
+# --- 4D sources --------------------------------------------------------------------------------
+
+
+def _to_seg(tmp_path: Path, nifti: Path) -> tuple[Path, np.ndarray, seg.SegResult]:
+    labels = _label_map(nifti, tmp_path / "labels.nii.gz")
+    out = tmp_path / "seg.dcm"
+    result = seg.to_seg(
+        nifti, tmp_path / "labels.nii.gz", seg.load_metadata(_metadata(tmp_path)), out
+    )
+    return out, labels, result
+
+
+@pytest.mark.parametrize("kind", ["echo", "diffusion"])
+def test_seg_of_4d_source_references_every_volume(tmp_path, kind):
+    nifti, src = _source(tmp_path, make_4d(SPECS["oblique"], kind=kind))
+    out, labels, result = _to_seg(tmp_path, nifti)
+    affine = nib.load(nifti).affine
+    # Pixels read back by every source image, first volume or not.
+    _check_pixels(out, src, labels, affine)
+    _check_volume(out, labels, affine)
+    check_references(
+        pydicom.dcmread(out), source_views(src.iterdir()), affine, every_position=False
+    )
+    assert result.n_sources == 15
+
+
+@pytest.mark.parametrize("n_files", [1, 3], ids=["all-volumes-in-one-file", "one-file-per-volume"])
+def test_seg_of_enhanced_4d_source_references_every_frame(tmp_path, n_files):
+    series = make_enhanced(make_4d(SPECS["oblique"], kind="echo"), n_files=n_files)
+    nifti, src = _source(tmp_path, series)
+    out, labels, _ = _to_seg(tmp_path, nifti)
+    affine = nib.load(nifti).affine
+    _check_volume(out, labels, affine)
+    check_references(
+        pydicom.dcmread(out), source_views(src.iterdir()), affine, every_position=False
+    )
+
+
+@pytest.mark.network
+def test_seg_of_real_enhanced_4d_series(tmp_path, dcm_qa):
+    root = dcm_qa("dcm_qa_enh", "Siemens")  # XA10: 4 files, one time point (6 slices) each
+    dataset = tmp_path / "dataset"
+    [row] = forward(root, dataset)
+    assert row["n_volumes"] == 4
+    nifti = dataset / row["nifti_path"]
+    out, labels, _ = _to_seg(tmp_path, nifti)
+    affine = nib.load(nifti).affine
+    _check_volume(out, labels, affine, atol=1e-2)
+    views = source_views(series_files(dataset, root, row["series_id"]))
+    check_references(pydicom.dcmread(out), views, affine, every_position=False)
+
+
 def test_orientation_noise_between_source_images_is_accepted(tmp_path):
     # GE writes ImageOrientationPatient with rounding noise per slice (within scan tolerance).
     series = make_series(SPECS["oblique"])
@@ -426,15 +479,6 @@ def test_bad_metadata_is_rejected(tmp_path, written, change, match):
     change(meta)
     with pytest.raises(seg.SegError, match=match):
         seg.load_metadata(_metadata(tmp_path, meta))
-
-
-def test_4d_source_is_rejected(tmp_path):
-    nifti, _ = _source(tmp_path, make_4d())
-    img = nib.load(nifti)
-    labels = np.ones(img.shape[:3], dtype=np.uint8)
-    path = tmp_path / "labels.nii.gz"
-    nib.save(nib.Nifti1Image(labels, img.affine), path)
-    _expect_error(tmp_path, nifti, path, "4D")
 
 
 def test_multi_file_enhanced_source_is_rejected(tmp_path):

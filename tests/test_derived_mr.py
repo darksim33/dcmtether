@@ -2,6 +2,7 @@
 
 import copy
 import json
+from collections import defaultdict
 from pathlib import Path
 
 import nibabel as nib
@@ -9,6 +10,7 @@ import numpy as np
 import pydicom
 import pytest
 from click.testing import CliRunner
+from derivatives import voxel
 from dicom_validator.validator.validation_result import ErrorCode
 from roundtrip import SPECS, forward, output_rows
 from synthetic import make_4d, make_enhanced, make_series, write_series
@@ -110,6 +112,18 @@ def test_label_map_pixels_are_label_values(tmp_path):
     assert "RescaleSlope" not in ds and ds.BitsAllocated == 16
 
 
+@pytest.mark.parametrize("kind", ["echo", "dynamic", "diffusion"])
+def test_map_of_4d_source_round_trips_through_derived_series(tmp_path, kind):
+    nifti, _ = _source(tmp_path, make_4d(SPECS["oblique"], kind=kind))
+    values = _float_map(nifti, tmp_path / "map.nii.gz")
+    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
+    result = derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+    assert len(result.paths) == 5  # one image per slice, not per source image
+    back = _reconvert(tmp_path, tmp_path / "out")
+    np.testing.assert_allclose(back.affine, nib.load(nifti).affine, atol=1e-3)
+    np.testing.assert_allclose(back.get_fdata(), values, atol=result.max_error * 1.001)
+
+
 # --- header ------------------------------------------------------------------------------------
 
 
@@ -194,6 +208,52 @@ def test_derived_images_validate_like_the_source(derived, iod_errors):
         assert set(iod_errors(path)) <= source_errors | RESCALE_DEVIATION
 
 
+#: Values that describe one volume of each synthetic 4D kind (they differ between volumes).
+PER_VOLUME = {
+    "echo": ("EchoTime", "EchoNumbers"),
+    "dynamic": ("TemporalPositionIdentifier", "TriggerTime"),
+    "diffusion": ("DiffusionBValue",),
+}
+
+
+def _derived_4d(tmp_path: Path, kind: str) -> tuple[list[Path], Path, np.ndarray]:
+    nifti, src = _source(tmp_path, make_4d(SPECS["oblique"], kind=kind))
+    _float_map(nifti, tmp_path / "map.nii.gz")
+    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
+    result = derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+    return result.paths, src, nib.load(nifti).affine
+
+
+@pytest.mark.parametrize("kind", ["echo", "dynamic", "diffusion"])
+def test_4d_source_header(tmp_path, kind):
+    paths, src, affine = _derived_4d(tmp_path, kind)
+    sources = [pydicom.dcmread(p) for p in src.iterdir()]
+    at = defaultdict(list)  # slice position -> source images there, first volume first
+    for ds in sorted(sources, key=lambda ds: int(ds.InstanceNumber)):
+        at[voxel(ds, affine)].append(ds)
+    for path in paths:
+        ds = pydicom.dcmread(path)
+        here = at[voxel(ds, affine)]
+        assert [r.ReferencedSOPInstanceUID for r in ds.SourceImageSequence] == [
+            s.SOPInstanceUID for s in here
+        ]
+        first = here[0]  # the template: geometry and shared values come from the first volume
+        for keyword in (*COPIED, "RepetitionTime", "PatientName"):
+            assert ds[keyword].value == first[keyword].value, keyword
+        for keyword in PER_VOLUME[kind]:  # describe one volume only: written empty
+            assert keyword in ds and ds[keyword].is_empty, keyword
+        assert "DiffusionGradientOrientation" not in ds  # absent in the first volume (b0)
+        assert ds.SeriesNumber == 701 and ds.SOPInstanceUID != first.SOPInstanceUID
+
+
+@pytest.mark.network
+def test_derived_images_of_4d_source_validate_like_the_source(tmp_path, iod_errors):
+    paths, src, _ = _derived_4d(tmp_path, "echo")
+    source_errors = set(iod_errors(next(src.iterdir())))
+    for path in paths:
+        assert set(iod_errors(path)) <= source_errors | RESCALE_DEVIATION
+
+
 # --- errors ------------------------------------------------------------------------------------
 
 
@@ -214,12 +274,11 @@ def test_enhanced_source_is_rejected(tmp_path):
         derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
 
 
-def test_4d_source_is_rejected(tmp_path):
-    nifti, _ = _source(tmp_path, make_4d())
-    img = nib.load(nifti)
-    _save(nifti, np.ones(img.shape[:3], np.float32), tmp_path / "map.nii.gz")
+def test_enhanced_4d_source_is_rejected(tmp_path):
+    nifti, _ = _source(tmp_path, make_enhanced(make_4d()))
+    _float_map(nifti, tmp_path / "map.nii.gz")
     meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
-    with pytest.raises(derived_mr.DerivedMRError, match="4D"):
+    with pytest.raises(derived_mr.DerivedMRError, match="enhanced"):
         derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
 
 
