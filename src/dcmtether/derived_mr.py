@@ -3,7 +3,10 @@
 One classic MR image per source slice, built from that source image's header as a template:
 new deterministic UIDs, ``ImageType DERIVED\\SECONDARY``, a SourceImageSequence reference, tool
 equipment and research labeling; private tags, overlays, icons and values that described the
-source pixels are removed. Pixel values:
+source pixels are removed. For a 4D source the template is the first volume's image at that
+slice; every volume's image there is referenced, and values that differ between them (echo
+time, b-value, time point, ...) describe one volume only, so they are written empty.
+Pixel values:
 
 - label map (dcmqi SEG template): label values as pixels, exact;
 - map (dcmqi parametric map template): integer maps exact up to the rounding of
@@ -22,6 +25,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.tag import BaseTag, Tag
 from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage
 from pydicom.valuerep import DS
 
@@ -69,6 +73,20 @@ _REMOVED_KEYWORDS = (
     "InstanceCreationTime",
 )
 _OUTPUT_PATTERN = "MR_{:04d}.dcm"
+#: Kept from the first volume's image although other volumes may differ within the scan's
+#: tolerances: the derived image lies on the first volume's grid.
+_KEPT_GEOMETRY = frozenset(
+    Tag(keyword)
+    for keyword in (
+        "ImagePositionPatient",
+        "ImageOrientationPatient",
+        "PixelSpacing",
+        "SliceLocation",
+        "SliceThickness",
+        "SpacingBetweenSlices",
+        "PixelData",
+    )
+)
 
 
 def load_metadata(path: Path) -> seg.SegMetadata | pmap.PmapMetadata:
@@ -139,8 +157,26 @@ def _map_pixels(path: Path, source):
     return stored, slope, intercept, real
 
 
+def _per_volume_tags(template: Dataset, others: list[Dataset]) -> list[BaseTag]:
+    """Public elements of ``template`` that another volume's image at its slice lacks or has
+    with another value: they describe one volume, not the map (geometry excepted)."""
+    return [
+        elem.tag
+        for elem in template
+        if not elem.tag.is_private
+        and elem.tag not in _KEPT_GEOMETRY
+        and any(elem.tag not in other or other[elem.tag].value != elem.value for other in others)
+    ]
+
+
 def _image(
-    template: Dataset, pixels: np.ndarray, number: int, uid: str, series_uid: str, info: dict
+    template: Dataset,
+    others: list[Dataset],
+    pixels: np.ndarray,
+    number: int,
+    uid: str,
+    series_uid: str,
+    info: dict,
 ) -> Dataset:
     ds = copy.deepcopy(template)
     ds.remove_private_tags()
@@ -150,6 +186,9 @@ def _image(
     for keyword in _REMOVED_KEYWORDS:
         if keyword in ds:
             delattr(ds, keyword)
+    for tag in _per_volume_tags(template, others):
+        if tag in ds:  # written empty (Type 2 elements must stay present)
+            ds[tag].value = [] if ds[tag].VR == "SQ" else None
     ds.SOPClassUID = MRImageStorage
     ds.SOPInstanceUID = uid
     ds.SeriesInstanceUID = series_uid
@@ -160,10 +199,13 @@ def _image(
     ds.DerivationDescription = info["derivation"]
     ds.ImageComments = info["comments"]
     ds.BurnedInAnnotation = "NO"
-    source_ref = Dataset()
-    source_ref.ReferencedSOPClassUID = template.SOPClassUID
-    source_ref.ReferencedSOPInstanceUID = template.SOPInstanceUID
-    ds.SourceImageSequence = [source_ref]
+    references = []
+    for source in (template, *others):  # every volume at this slice, the first one first
+        ref = Dataset()
+        ref.ReferencedSOPClassUID = source.SOPClassUID
+        ref.ReferencedSOPInstanceUID = source.SOPInstanceUID
+        references.append(ref)
+    ds.SourceImageSequence = references
     ds.Manufacturer = "dcmtether"
     ds.ManufacturerModelName = "dcmtether"
     ds.SoftwareVersions = __version__
@@ -251,13 +293,13 @@ def to_derived_mr(
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
         with quiet_pydicom():
-            for n, (template, plane, target) in enumerate(
-                zip(source.originals, frames, targets, strict=True), start=1
+            for n, (template, others, plane, target) in enumerate(
+                zip(source.originals, source.others, frames, targets, strict=True), start=1
             ):
                 uid = uids.derived_uid(
                     template.SOPInstanceUID, "derived-mr", content, "instance", root
                 )
-                image = _image(template, plane, n, uid, series_uid, info)
+                image = _image(template, others, plane, n, uid, series_uid, info)
                 partial = target.with_name(target.name + ".partial")
                 written_paths.append(partial)  # before writing: a failed write leaves a file
                 image.save_as(partial, enforce_file_format=True)
