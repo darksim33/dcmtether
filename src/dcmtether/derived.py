@@ -103,6 +103,9 @@ class Source:
     plane_positions: list[hd.PlanePositionSequence] | None = None
     #: Every source image/frame -> the slice it shows.
     references: dict[Ref, int] = field(default_factory=dict)
+    #: Multi-frame sources: per derived frame, every volume's (instance as rebuilt, 0-based
+    #: frame) at its slice, volume order; empty for classic sources.
+    volume_frames: list[list[tuple[pydicom.Dataset, int]]] = field(default_factory=list)
 
     @property
     def series_instance_uid(self) -> str:
@@ -131,16 +134,22 @@ class _Layout:
     #: Multi-frame: 0-based frames of ``primary[0]`` that are derived frames, if it holds more.
     frames: list[int] | None
     references: dict[Ref, int]
+    #: Multi-frame only: per derived frame, every volume's (instance, 0-based frame).
+    volume_frames: list[list[tuple[pydicom.Dataset, int]]] = field(default_factory=list)
+    #: Multi-frame only: a volume lies in several instances (highdicom cannot reference it).
+    split: bool = False
 
 
 def _volume(index: list[int]) -> int:
     return index[1] if len(index) > 1 else 0
 
 
-def _layout(document: dict, datasets: list) -> _Layout:
+def _layout(document: dict, datasets: list, *, split_ok: bool = False) -> _Layout:
     """The first volume defines the derived frames; every volume is referenced.
 
     ``reverse.rebuild`` has checked that the indices fill the volume exactly once.
+    ``split_ok``: multi-frame volumes may lie in several instances (the caller does not pass
+    the source to highdicom).
     """
     instances = document["instances"]
     multi_frame = ["frames" in i for i in instances]
@@ -168,27 +177,50 @@ def _layout(document: dict, datasets: list) -> _Layout:
     # volume must lie in one file; the other files are further sources, which highdicom only
     # references where a file covers every slice position: each volume must lie in one file.
     files_of: dict[int, set[int]] = defaultdict(set)
+    at: dict[int, dict[int, tuple[pydicom.Dataset, int]]] = defaultdict(dict)
     for n, instance in enumerate(instances):
-        for index in instance["frames"]:
+        for f, index in enumerate(instance["frames"]):
             files_of[_volume(index)].add(n)
-    if any(len(files) > 1 for files in files_of.values()):
+            at[index[0]][_volume(index)] = (datasets[n], f)
+    references = {
+        (str(ds.SOPInstanceUID), f + 1): index[0]
+        for ds, instance in zip(datasets, instances, strict=True)
+        for f, index in enumerate(instance["frames"])
+    }
+    split = any(len(files) > 1 for files in files_of.values())
+    if split and not split_ok:
         raise DerivedError(
             "source volumes split over several multi-frame instances are not supported"
+        )
+    if split:  # the first volume's frames in instance, then frame order
+        slices = [
+            index[0]
+            for instance in instances
+            for index in instance["frames"]
+            if _volume(index) == 0
+        ]
+        return _Layout(
+            primary=[ds for n, ds in enumerate(datasets) if n in files_of[0]],
+            slices=slices,
+            others=[],
+            further=[ds for n, ds in enumerate(datasets) if n not in files_of[0]],
+            frames=None,
+            references=references,
+            volume_frames=[[at[s][v] for v in sorted(at[s])] for s in slices],
+            split=True,
         )
     [first] = files_of[0]
     frames = instances[first]["frames"]
     derived = [f for f, index in enumerate(frames) if _volume(index) == 0]
+    slices = [frames[f][0] for f in derived]
     return _Layout(
         primary=[datasets[first]],
-        slices=[frames[f][0] for f in derived],
+        slices=slices,
         others=[],
         further=[ds for n, ds in enumerate(datasets) if n != first],
         frames=derived if len(derived) < len(frames) else None,
-        references={
-            (str(ds.SOPInstanceUID), f + 1): index[0]
-            for ds, instance in zip(datasets, instances, strict=True)
-            for f, index in enumerate(instance["frames"])
-        },
+        references=references,
+        volume_frames=[[at[s][v] for v in sorted(at[s])] for s in slices],
     )
 
 
@@ -314,15 +346,25 @@ def _shared_geometry(
     return images, _align_classic(images, layout.others), None
 
 
-def load_source(source_nifti: Path) -> Source:
-    """Rebuild the source images of a converted NIfTI (checked against its tether.json)."""
+def load_source(source_nifti: Path, *, flatten_frames: bool = False) -> Source:
+    """Rebuild the source images of a converted NIfTI (checked against its tether.json).
+
+    ``flatten_frames``: the caller builds classic images from multi-frame sources itself
+    (``volume_frames``) and does not pass them to highdicom, so volumes may lie in several
+    instances and no aligned multi-frame copies are made. Classic sources are unaffected.
+    """
     try:
         document, datasets = reverse.rebuild(source_nifti)
     except (reverse.ReverseError, tether.TetherError) as exc:
         raise DerivedError(f"source: {exc}") from None
-    layout = _layout(document, datasets)
-    with quiet_pydicom():
-        images, further, plane_positions = _shared_geometry(layout)
+    layout = _layout(document, datasets, split_ok=flatten_frames)
+    if flatten_frames and layout.volume_frames:
+        if any(ds.StudyInstanceUID != datasets[0].StudyInstanceUID for ds in datasets):
+            raise DerivedError("source images belong to different studies")
+        images, further, plane_positions = list(layout.primary), list(layout.further), None
+    else:
+        with quiet_pydicom():
+            images, further, plane_positions = _shared_geometry(layout)
     return Source(
         document,
         images,
@@ -333,6 +375,7 @@ def load_source(source_nifti: Path) -> Source:
         further=further,
         plane_positions=plane_positions,
         references=layout.references,
+        volume_frames=layout.volume_frames,
     )
 
 
