@@ -116,7 +116,9 @@ Compare two DICOM series (folders) element by element, paired by SOPInstanceUID.
 ## Derivatives
 
 `metadata` is a dcmqi template: a path to the JSON file or the loaded `dict`
-([examples](examples/)). The derivative must lie on the grid of `nifti`, a converted source.
+([examples](examples/)). The derivative must lie on the grid of `nifti`, a converted source
+(for a 4D source: its first three axes, see [4D sources](usage.md#4d-sources)). `n_sources`
+on the results counts the source files referenced: for a 4D source, those of every volume.
 
 New Series and SOP Instance UIDs end in digits hashed from the source and the derived content
 (same input → same UIDs). The keywords `uid_root` and `uid_source` choose how they start:

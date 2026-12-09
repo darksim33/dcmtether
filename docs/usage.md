@@ -108,10 +108,10 @@ stay, and the exit code is 1.
 The merged
 tether combines the series' own: `to-dcm` on the merged NIfTI writes all source series back,
 identical to the originals, in their folders relative to a common one. Only use it on unchanged
-voxels: the rebuilt files keep the original UIDs. Derivatives (`to-seg`, `to-pmap`, `to-mr`)
-need a 3D source: use one of the single series. After `--replace` they no longer exist: write
-derivatives before replacing, or keep the single series with `--in-place`. `--replace` after
-`--in-place` replaces with the files merged before.
+voxels: the rebuilt files keep the original UIDs. A merged NIfTI with its `*.tether.json` is
+also a source for derivatives (`to-seg`, `to-pmap`, `to-mr`, see [4D sources](#4d-sources)): an
+ADC map on it references the images of every merged series. `--replace` after `--in-place`
+replaces with the files merged before.
 
 Without `--ids`, groups are found automatically among converted series of the same subject,
 session, study, frame of reference and voxel grid (two acquisitions at different positions are
@@ -162,7 +162,22 @@ A derivative must lie **on the grid of the source NIfTI** (same shape and affine
 grids are refused. The source DICOM is rebuilt from the `*.tether.json`, so the original
 files are not needed. Derived objects get deterministic UIDs (same input → same UIDs, any
 change → new UIDs), reference their source images, and are labelled "RESEARCH USE ONLY".
-Only 3D sources are supported so far.
+
+### 4D sources
+
+A derivative is always 3D. For a 4D source (multi-echo, diffusion, dynamics, or a merged NIfTI)
+it lies on the first three axes: the source's shape without the volume axis, the same affine.
+Examples are a T2* map of a multi-echo series or an ADC map of a diffusion series.
+
+- Each frame of a SEG or Parametric Map, and each derived MR image, references the source
+  images of **every volume** at its slice position. The first volume (in acquisition order)
+  gives the geometry.
+- `to-mr` builds each image from the header of the first volume's image at that slice. Values
+  that differ between the volumes there describe one volume only (echo time, b-value, time
+  point, acquisition time, …), so they are written empty.
+- Enhanced (multi-frame) sources need each volume in one file. Both common layouts work: all
+  volumes in one file (Philips, Canon) and one file per volume (Siemens XA). `to-mr` does not
+  take enhanced sources.
 
 ### UIDs of derived objects
 
