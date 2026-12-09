@@ -9,9 +9,14 @@ import nibabel as nib
 import numpy as np
 import pydicom
 import pytest
+import SimpleITK as sitk
 from click.testing import CliRunner
-from derivatives import voxel
+from derivatives import source_views, voxel
 from dicom_validator.validator.validation_result import ErrorCode
+from pydicom.dataset import Dataset
+from pydicom.tag import Tag
+from pydicom.uid import EnhancedMRImageStorage, MRImageStorage
+from pydicom.valuerep import DS
 from roundtrip import SPECS, forward, output_rows
 from synthetic import make_4d, make_enhanced, make_series, write_series
 from test_pmap import META as PMAP_META
@@ -21,6 +26,7 @@ from dcmtether import __version__, derived_mr
 from dcmtether.cli import main
 from dcmtether.forward import convert_dataset
 from dcmtether.manifest import write_manifest
+from dcmtether.orientation import LPS_TO_RAS
 from dcmtether.scanning import Status, scan
 
 
@@ -254,6 +260,262 @@ def test_derived_images_of_4d_source_validate_like_the_source(tmp_path, iod_erro
         assert set(iod_errors(path)) <= source_errors | RESCALE_DEVIATION
 
 
+# --- enhanced (multi-frame) sources -------------------------------------------------------------
+
+
+#: Enhanced-only elements a classic MR image must not carry.
+ENHANCED_ONLY = (
+    "SharedFunctionalGroupsSequence",
+    "PerFrameFunctionalGroupsSequence",
+    "NumberOfFrames",
+    "DimensionOrganizationSequence",
+    "DimensionIndexSequence",
+    "ContentQualification",
+    "VolumetricProperties",
+    "PixelPresentation",
+    "ComplexImageComponent",
+    "AcquisitionContrast",
+    "EchoPulseSequence",
+    "SteadyStatePulseSequence",
+    "Spoiling",
+    "EchoPlanarPulseSequence",
+    "MRTimingAndRelatedParametersSequence",
+    "MRModifierSequence",
+    "EffectiveEchoTime",
+    "InversionTimes",
+)
+
+
+def _enhanced(classic, n_files: int = 1):
+    """``make_enhanced`` plus what scanners write: timing and modifier functional groups, MR
+    Pulse Sequence elements instead of ScanningSequence/SequenceVariant, and enhanced-only
+    elements."""
+    series = make_enhanced(classic, n_files=n_files)
+    for ds in series.datasets:
+        timing = Dataset()
+        timing.RepetitionTime = ds.RepetitionTime
+        timing.FlipAngle = DS("30")
+        timing.EchoTrainLength = ds.EchoTrainLength
+        modifier = Dataset()
+        modifier.InversionRecovery = "YES"
+        modifier.InversionTimes = [800.0]
+        shared = ds.SharedFunctionalGroupsSequence[0]
+        shared.MRTimingAndRelatedParametersSequence = [timing]
+        shared.MRModifierSequence = [modifier]
+        for keyword in (
+            "RepetitionTime",
+            "EchoTrainLength",
+            "ScanningSequence",
+            "SequenceVariant",
+            "ScanOptions",
+        ):
+            delattr(ds, keyword)
+        ds.EchoPulseSequence = "GRADIENT"
+        ds.SteadyStatePulseSequence = "FREE_PRECESSION"
+        ds.Spoiling = "NONE"
+        ds.EchoPlanarPulseSequence = "NO"
+        ds.ContentQualification = "RESEARCH"
+        ds.VolumetricProperties = "VOLUME"
+        ds.PixelPresentation = "MONOCHROME"
+        ds.ComplexImageComponent = "MAGNITUDE"
+        ds.AcquisitionContrast = "T1"
+        organization = Dataset()
+        organization.DimensionOrganizationUID = "2.25.1"
+        ds.DimensionOrganizationSequence = [organization]
+        dimension = Dataset()
+        dimension.DimensionOrganizationUID = "2.25.1"
+        dimension.DimensionIndexPointer = Tag("ImagePositionPatient")
+        dimension.FunctionalGroupPointer = Tag("PlanePositionSequence")
+        ds.DimensionIndexSequence = [dimension]
+    return series
+
+
+def _derived_enhanced(tmp_path: Path, series, map_values=_float_map):
+    nifti, src = _source(tmp_path, series)
+    values = map_values(nifti, tmp_path / "map.nii.gz")
+    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
+    result = derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+    return nifti, src, values, result
+
+
+@pytest.mark.parametrize("spec", ["axial", "oblique", "descending"])
+def test_map_of_enhanced_source_round_trips_through_derived_series(tmp_path, spec):
+    nifti, _, values, result = _derived_enhanced(tmp_path, _enhanced(make_series(SPECS[spec])))
+    assert len(result.paths) == 5
+    assert 0 < result.max_error <= (values.max() - values.min()) / 65535
+    back = _reconvert(tmp_path, tmp_path / "out")
+    np.testing.assert_allclose(back.affine, nib.load(nifti).affine, atol=1e-3)
+    np.testing.assert_allclose(back.get_fdata(), values, atol=result.max_error * 1.001)
+
+
+def test_labels_of_enhanced_source(tmp_path):
+    nifti, _ = _source(tmp_path, _enhanced(make_series(SPECS["sagittal"])))
+    labels = _labels(nifti, tmp_path / "labels.nii.gz")
+    meta = derived_mr.load_metadata(_metadata(tmp_path, SEG_META))
+    result = derived_mr.to_derived_mr(nifti, tmp_path / "labels.nii.gz", meta, tmp_path / "out")
+    back = _reconvert(tmp_path, tmp_path / "out")
+    np.testing.assert_array_equal(np.asarray(back.dataobj.get_unscaled()), labels)
+    assert result.max_error == 0
+
+
+ENHANCED_4D = {
+    "one-file": 1,
+    "one-file-per-volume": 3,
+    "volumes-split-over-files": 5,  # 15 frames in 5 files of 3: every volume spans 2 files
+}
+
+
+@pytest.mark.parametrize("n_files", ENHANCED_4D.values(), ids=ENHANCED_4D.keys())
+def test_map_of_enhanced_4d_source(tmp_path, n_files):
+    series = _enhanced(make_4d(SPECS["oblique"], kind="echo"), n_files=n_files)
+    nifti, src, values, result = _derived_enhanced(tmp_path, series)
+    affine = nib.load(nifti).affine
+    assert len(result.paths) == 5  # one image per slice
+    views = source_views(src.iterdir())
+    number = {
+        ds.SOPInstanceUID: int(ds.InstanceNumber) for ds in map(pydicom.dcmread, src.iterdir())
+    }
+    at = defaultdict(list)  # slice position -> frames there, in acquisition (volume) order
+    for (uid, frame), view in sorted(views.items(), key=lambda kv: (number[kv[0][0]], kv[0][1])):
+        at[voxel(view, affine)].append(((uid, frame), view))
+    uids = set()
+    for path in result.paths:
+        ds = pydicom.dcmread(path)
+        here = at[voxel(ds, affine)]
+        assert len(here) == 3
+        assert [
+            (r.ReferencedSOPInstanceUID, int(r.ReferencedFrameNumber))
+            for r in ds.SourceImageSequence
+        ] == [ref for ref, _ in here]
+        assert {r.ReferencedSOPClassUID for r in ds.SourceImageSequence} == {EnhancedMRImageStorage}
+        first = here[0][1]
+        for keyword in ("ImagePositionPatient", "ImageOrientationPatient", "PixelSpacing"):
+            assert ds[keyword].value == first[keyword].value, keyword
+        assert ds.SliceThickness == first.SliceThickness
+        assert "EchoTime" in ds and ds["EchoTime"].is_empty  # differs between the volumes
+        assert float(ds.RepetitionTime) == 500 and float(ds.FlipAngle) == 30
+        uids.add(ds.SOPInstanceUID)
+    assert len(uids) == 5
+    back = _reconvert(tmp_path, tmp_path / "out")
+    np.testing.assert_allclose(back.affine, affine, atol=1e-3)
+    np.testing.assert_allclose(back.get_fdata(), values, atol=result.max_error * 1.001)
+
+
+def test_enhanced_derived_header(tmp_path):
+    _, src, _, result = _derived_enhanced(tmp_path, _enhanced(make_series(SPECS["oblique"])))
+    [source] = [pydicom.dcmread(p) for p in src.iterdir()]
+    for path in result.paths:
+        ds = pydicom.dcmread(path)
+        assert ds.SOPClassUID == MRImageStorage and ds.file_meta.MediaStorageSOPClassUID == (
+            MRImageStorage
+        )
+        assert list(ds.ImageType) == ["DERIVED", "SECONDARY", "OTHER"]
+        for keyword in ENHANCED_ONLY:
+            assert keyword not in ds, keyword
+        for keyword in ("PatientID", "PatientName", "StudyInstanceUID", "FrameOfReferenceUID"):
+            assert ds[keyword].value == source[keyword].value, keyword
+        assert float(ds.EchoTime) == 15 and float(ds.RepetitionTime) == 500
+        assert float(ds.FlipAngle) == 30 and float(ds.InversionTime) == 800
+        assert int(ds.EchoTrainLength) == 1
+        assert list(ds.ScanningSequence) == ["GR", "IR"]
+        assert ds.SequenceVariant == "SS"
+        assert "ScanOptions" in ds and ds["ScanOptions"].is_empty
+        assert ds.MRAcquisitionType == "2D"
+        assert ds.SeriesNumber == 701 and ds.ImageComments.startswith("RESEARCH USE ONLY")
+        assert ds.Rows == source.Rows and ds.Columns == source.Columns
+        assert not any(elem.tag.is_private for elem in ds)
+
+
+def test_enhanced_uids_are_deterministic(tmp_path):
+    nifti, _, _, result = _derived_enhanced(tmp_path, _enhanced(make_4d(), n_files=3))
+    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
+    again = derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "again")
+    first = [pydicom.dcmread(p).SOPInstanceUID for p in result.paths]
+    assert [pydicom.dcmread(p).SOPInstanceUID for p in again.paths] == first
+    assert len(set(first)) == len(first)
+
+
+def _view(**values) -> Dataset:
+    view = Dataset()
+    for keyword, value in values.items():
+        setattr(view, keyword, value)
+    return view
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ({"EchoPulseSequence": "SPIN"}, (["SE"], ["NONE"])),
+        ({"EchoPulseSequence": "GRADIENT", "Spoiling": "RF"}, (["GR"], ["SP"])),
+        ({"EchoPulseSequence": "BOTH"}, (["SE", "GR"], ["NONE"])),
+        (
+            {
+                "EchoPulseSequence": "SPIN",
+                "InversionRecovery": "YES",
+                "EchoPlanarPulseSequence": "YES",
+            },
+            (["SE", "IR", "EP"], ["NONE"]),
+        ),
+        (
+            {
+                "EchoPulseSequence": "GRADIENT",
+                "SteadyStatePulseSequence": "TIME_REVERSED",
+                "SegmentedKSpaceTraversal": "PARTIAL",
+                "MagnetizationTransfer": "ON_RESONANCE",
+                "OversamplingPhase": "2D",
+            },
+            (["GR"], ["TRSS", "SK", "MTC", "OSP"]),
+        ),
+        (
+            {
+                "EchoPulseSequence": "GRADIENT",
+                "SteadyStatePulseSequence": "NONE",
+                "Spoiling": "NONE",
+                "SegmentedKSpaceTraversal": "SINGLE",
+                "MagnetizationTransfer": "NONE",
+                "OversamplingPhase": "NONE",
+            },
+            (["GR"], ["NONE"]),
+        ),
+        ({"Spoiling": "RF"}, None),  # without EchoPulseSequence: left out
+    ],
+)
+def test_sequence_codes_from_enhanced_pulse_sequence(values, expected):
+    assert derived_mr.sequence_codes(_view(**values)) == expected
+
+
+@pytest.mark.network
+def test_derived_images_of_enhanced_source_validate_like_those_of_classic(tmp_path, iod_errors):
+    classic = make_series(SPECS["oblique"])
+    _, _, _, enhanced = _derived_enhanced(tmp_path / "enhanced", _enhanced(classic))
+    _, _, _, reference = _derived_enhanced(tmp_path / "classic", classic)
+    allowed = set(iod_errors(reference.paths[0])) | RESCALE_DEVIATION
+    for path in enhanced.paths:
+        assert set(iod_errors(path)) <= allowed
+
+
+def _itk_image(directory: Path) -> nib.Nifti1Image:
+    """What ITK/GDCM-based viewers (ITK-SNAP, Slicer) read, as a RAS NIfTI image."""
+    reader = sitk.ImageSeriesReader()
+    reader.SetFileNames(reader.GetGDCMSeriesFileNames(str(directory)))
+    image = reader.Execute()
+    lps = np.eye(4)
+    lps[:3, :3] = np.asarray(image.GetDirection()).reshape(3, 3) @ np.diag(image.GetSpacing())
+    lps[:3, 3] = image.GetOrigin()
+    data = sitk.GetArrayFromImage(image).transpose(2, 1, 0)  # (z, y, x) -> (x, y, z)
+    return nib.Nifti1Image(data.astype(np.float64), LPS_TO_RAS @ lps)
+
+
+@pytest.mark.parametrize("n_files", [1, 5], ids=["one-file", "volumes-split-over-files"])
+def test_itk_reads_derived_images_of_enhanced_4d_source(tmp_path, n_files):
+    series = _enhanced(make_4d(SPECS["oblique"], kind="dynamic"), n_files=n_files)
+    nifti, _, values, result = _derived_enhanced(tmp_path, series)
+    itk = nib.as_closest_canonical(_itk_image(tmp_path / "out"))
+    expected = nib.as_closest_canonical(nib.Nifti1Image(values, nib.load(nifti).affine))
+    np.testing.assert_allclose(itk.affine, expected.affine, atol=1e-3)
+    np.testing.assert_allclose(itk.get_fdata(), expected.get_fdata(), atol=result.max_error * 1.001)
+
+
 # --- errors ------------------------------------------------------------------------------------
 
 
@@ -266,20 +528,54 @@ def test_existing_output_is_never_overwritten(tmp_path, derived):
     assert sorted(p for p in (tmp_path / "out").iterdir()) == sorted(paths)
 
 
-def test_enhanced_source_is_rejected(tmp_path):
-    nifti, _ = _source(tmp_path, make_enhanced(make_series()))
-    _float_map(nifti, tmp_path / "map.nii.gz")
-    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
-    with pytest.raises(derived_mr.DerivedMRError, match="enhanced"):
-        derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+def _drop_plane_position(source):
+    ds, frame = source.volume_frames[2][0]
+    del ds.PerFrameFunctionalGroupsSequence[frame].PlanePositionSequence
 
 
-def test_enhanced_4d_source_is_rejected(tmp_path):
-    nifti, _ = _source(tmp_path, make_enhanced(make_4d()))
+def _tilt_one_frame(source):
+    ds, frame = source.volume_frames[1][-1]  # another volume's frame at slice 1
+    item = Dataset()
+    item.ImageOrientationPatient = [1, 0, 0, 0, 0.9, 0.43589]
+    ds.PerFrameFunctionalGroupsSequence[frame].PlaneOrientationSequence = [item]
+
+
+def _move_one_frame(source):
+    ds, frame = source.volume_frames[3][0]
+    plane = ds.PerFrameFunctionalGroupsSequence[frame].PlanePositionSequence[0]
+    plane.ImagePositionPatient = [
+        *plane.ImagePositionPatient[:2],
+        plane.ImagePositionPatient[2] + 3,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        (_drop_plane_position, "source frames have no ImagePositionPatient"),
+        (_tilt_one_frame, "source frames do not match the NIfTI geometry"),
+        (_move_one_frame, "source frames do not match the NIfTI geometry"),
+    ],
+    ids=["no-plane-position", "tilted", "moved"],
+)
+def test_enhanced_source_that_cannot_be_flattened_is_rejected(
+    tmp_path, monkeypatch, damage, message
+):
+    nifti, _ = _source(tmp_path, _enhanced(make_4d(SPECS["axial"])))
     _float_map(nifti, tmp_path / "map.nii.gz")
     meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
-    with pytest.raises(derived_mr.DerivedMRError, match="enhanced"):
+    load_source = derived_mr.load_source
+
+    def damaged(*args, **kwargs):  # after rebuild's own checks: only the flattening sees it
+        source = load_source(*args, **kwargs)
+        damage(source)
+        return source
+
+    monkeypatch.setattr(derived_mr, "load_source", damaged)
+    with pytest.raises(derived_mr.DerivedMRError) as error:
         derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+    assert str(error.value) == message
+    assert not (tmp_path / "out").exists()
 
 
 def test_undeclared_label_is_rejected(tmp_path):
