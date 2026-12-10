@@ -178,6 +178,47 @@ def test_per_volume_echo_time_in_seconds_without_echo_numbers(tmp_path):
     assert per_volume == {"EchoTime": [0.015, 0.03, 0.045]}
 
 
+def _t2_prep_series(comments: list[str]) -> SyntheticSeries:
+    """Siemens MyoMaps T2 mapping: volumes told apart by AcquisitionNumber, the T2 preparation
+    time only in ImageComments."""
+    series = make_4d(n_volumes=len(comments), kind="none")
+    per_volume = len(series.datasets) // len(comments)
+    for ds in series.datasets:
+        v = (ds.InstanceNumber - 1) // per_volume
+        ds.AcquisitionNumber = v + 1
+        ds.ImageComments = comments[v]
+    return series
+
+
+def test_per_volume_t2_prep_duration(tmp_path):
+    series = _t2_prep_series([f"T2 prep. duration = {t} ms" for t in (0, 25, 55)])
+    dataset = _dataset(tmp_path, series)
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    info = sidecar["DcmTether"]
+    assert info["VolumeKey"] == ["AcquisitionNumber"]
+    assert info["PerVolume"]["T2PrepDuration"] == [0.0, 0.025, 0.055]  # seconds
+    assert "T2PrepDuration" not in sidecar
+    assert "ImageComments" not in sidecar and "ImageComments" not in info["PerVolume"]
+
+
+def test_sidecar_t2_prep_duration_same_for_all(tmp_path):
+    spec = SeriesSpec(extra={"ImageComments": "T2 prep. duration = 25 ms"})
+    dataset = _dataset(tmp_path, make_series(spec))
+    convert_dataset(dataset)
+    assert _sidecar_of(_single_output(dataset))["T2PrepDuration"] == 0.025
+
+
+def test_sidecar_ignores_other_image_comments(tmp_path):
+    series = _t2_prep_series(["first", "second", "third"])
+    dataset = _dataset(tmp_path, series)
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    assert "T2PrepDuration" not in sidecar
+    assert "T2PrepDuration" not in sidecar["DcmTether"]["PerVolume"]
+    assert "ImageComments" not in json.dumps(sidecar)
+
+
 def test_per_volume_inversion_time_in_seconds(tmp_path):
     series = make_4d(n_volumes=3, kind="none")
     for ds in series.datasets:

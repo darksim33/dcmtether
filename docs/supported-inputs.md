@@ -36,6 +36,12 @@ Some of these are on the [roadmap](roadmap.md).
 
 ## Derivatives
 
-`to-seg`, `to-pmap` and `to-mr` need a 3D source (no 4D sources; SEG/Parametric Map: no
-enhanced source split over several files; `to-mr`: no enhanced sources) and a derivative on
-the source NIfTI grid.
+`to-seg`, `to-pmap` and `to-mr` take 3D and 4D sources, including merged NIfTIs that have a
+`*.tether.json`. The derivative is 3D and must lie on the source NIfTI grid (for a 4D source:
+its first three axes). Not supported yet:
+
+- SEG and Parametric Map: enhanced (multi-frame) sources with a volume split over several
+  files.
+- `to-mr`: enhanced sources.
+
+See [4D sources](usage.md#4d-sources).

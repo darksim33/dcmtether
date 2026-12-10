@@ -116,7 +116,9 @@ Compare two DICOM series (folders) element by element, paired by SOPInstanceUID.
 ## Derivatives
 
 `metadata` is a dcmqi template: a path to the JSON file or the loaded `dict`
-([examples](examples/)). The derivative must lie on the grid of `nifti`, a converted source.
+([examples](examples/)). The derivative must lie on the grid of `nifti`, a converted source
+(for a 4D source: its first three axes, see [4D sources](usage.md#4d-sources)). `n_sources`
+on the results counts the source files referenced: for a 4D source, those of every volume.
 
 New Series and SOP Instance UIDs end in digits hashed from the source and the derived content
 (same input → same UIDs). The keywords `uid_root` and `uid_source` choose how they start:
@@ -143,7 +145,8 @@ Write `map` (e.g. ADC, QSM) as a DICOM Parametric Map file `output`. `PmapResult
 ### `to_mr(nifti, derivative, metadata, output, *, uid_root=None, uid_source=False, log=True)` → `DerivedMRResult`
 
 Write a label map (SEG template) or map (parametric map template) as classic derived MR
-images into the folder `output`, for PACS without SEG / Parametric Map support.
+images into the folder `output`, for PACS without SEG / Parametric Map support and for
+ITK/GDCM-based viewers. Classic and enhanced (multi-frame) sources, 3D or 4D.
 `DerivedMRResult`: `paths`, `kind` (`"labels"` or `"map"`), `max_error`, `rounded`
 (the error comes only from rounding the rescale values, not from quantizing a float map) and
 `uid_fallback`.

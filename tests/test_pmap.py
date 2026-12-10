@@ -9,6 +9,8 @@ import numpy as np
 import pydicom
 import pytest
 from click.testing import CliRunner
+from derivatives import check_references, series_files, source_views
+from pydicom.valuerep import DS
 from roundtrip import SPECS, forward
 from synthetic import make_4d, make_enhanced, make_series, write_series
 
@@ -71,7 +73,7 @@ def _metadata(tmp_path: Path, meta: dict = META) -> Path:
     return path
 
 
-def _expected_frame(source: pydicom.Dataset, values: np.ndarray, affine: np.ndarray):
+def _expected_frame(source: pydicom.Dataset, values: np.ndarray, affine: np.ndarray, atol=1e-3):
     """Map values at every pixel of a source image, looked up in world space."""
     iop = np.asarray(source.ImageOrientationPatient, float)
     ipp = np.asarray(source.ImagePositionPatient, float)
@@ -80,7 +82,7 @@ def _expected_frame(source: pydicom.Dataset, values: np.ndarray, affine: np.ndar
     lps = ipp + np.outer(c.ravel() * dc, iop[:3]) + np.outer(r.ravel() * dr, iop[3:])
     ras = orientation.LPS_TO_RAS[:3, :3] @ lps.T
     ijk = np.linalg.solve(affine[:3, :3], ras - affine[:3, 3:4])
-    np.testing.assert_allclose(ijk, np.rint(ijk), atol=1e-3)
+    np.testing.assert_allclose(ijk, np.rint(ijk), atol=atol)
     return values[tuple(np.rint(ijk).astype(int))].reshape(source.Rows, source.Columns)
 
 
@@ -159,6 +161,122 @@ def test_enhanced_source_frames_are_referenced(tmp_path):
     ]
     assert {r.ReferencedSOPInstanceUID for r in refs} == {source.SOPInstanceUID}
     assert sorted(int(r.ReferencedFrameNumber) for r in refs) == [1, 2, 3, 4, 5]
+
+
+# --- 4D sources --------------------------------------------------------------------------------
+
+
+def _check_4d(pm_path: Path, paths, values: np.ndarray, affine: np.ndarray, atol=1e-3) -> None:
+    """One frame per slice position, referencing every volume there; values in world space."""
+    pm = pydicom.dcmread(pm_path)
+    shown = check_references(pm, source_views(paths), affine)
+    real = _real_values(pm)
+    assert len(real) == len(shown)
+    for f, view in enumerate(shown):
+        np.testing.assert_array_equal(real[f], _expected_frame(view, values, affine, atol))
+
+
+def _to_pmap(tmp_path: Path, nifti: Path) -> tuple[Path, np.ndarray, pmap.PmapResult]:
+    values = _map(nifti, tmp_path / "map.nii.gz")
+    out = tmp_path / "pm.dcm"
+    result = pmap.to_pmap(
+        nifti, tmp_path / "map.nii.gz", pmap.load_metadata(_metadata(tmp_path)), out
+    )
+    return out, values, result
+
+
+@pytest.mark.parametrize("spec", ["axial", "oblique", "shuffled"])
+@pytest.mark.parametrize("kind", ["echo", "dynamic", "diffusion"])
+def test_map_of_4d_source_references_every_volume(tmp_path, kind, spec):
+    nifti, src = _source(tmp_path, make_4d(SPECS[spec], kind=kind))
+    out, values, result = _to_pmap(tmp_path, nifti)
+    _check_4d(out, src.iterdir(), values, nib.load(nifti).affine)
+    assert result.n_sources == 15  # 5 slices x 3 volumes
+    pm = pydicom.dcmread(out)
+    assert len(pm.SourceImageSequence) == 15
+    [series] = pm.ReferencedSeriesSequence
+    assert len(series.ReferencedInstanceSequence) == 15
+
+
+def test_4d_source_with_geometry_noise_between_volumes(tmp_path):
+    # Scanners write positions, orientations and spacings with small noise per volume (all
+    # within the scan tolerances); every volume must still be referenced.
+    series = make_4d(SPECS["oblique"], kind="echo")
+    shift = np.array([0.002, -0.001, 0.002])
+
+    def noisy(values, delta) -> list[DS]:
+        return [DS(float(x) + d, auto_format=True) for x, d in zip(values, delta, strict=False)]
+
+    for ds in series.datasets:
+        v = (int(ds.InstanceNumber) - 1) // 5  # volume (InstanceNumber is volume by volume)
+        if v:
+            ds.ImagePositionPatient = noisy(ds.ImagePositionPatient, v * shift)
+            ds.ImageOrientationPatient = noisy(ds.ImageOrientationPatient, [1e-6 * v] * 6)
+            ds.PixelSpacing = noisy(ds.PixelSpacing, [1e-6 * v] * 2)
+    nifti, src = _source(tmp_path, series)
+    out, values, _ = _to_pmap(tmp_path, nifti)
+    _check_4d(out, src.iterdir(), values, nib.load(nifti).affine, atol=1e-2)
+
+
+@pytest.mark.parametrize(
+    ("n_volumes", "n_files"),
+    [(3, 1), (3, 3), (4, 2)],
+    ids=["all-volumes-in-one-file", "one-file-per-volume", "two-volumes-per-file"],
+)
+def test_map_of_enhanced_4d_source_references_every_frame(tmp_path, n_volumes, n_files):
+    classic = make_4d(SPECS["oblique"], n_volumes=n_volumes, kind="echo")
+    nifti, src = _source(tmp_path, make_enhanced(classic, n_files=n_files))
+    out, values, result = _to_pmap(tmp_path, nifti)
+    _check_4d(out, src.iterdir(), values, nib.load(nifti).affine)
+    assert result.n_sources == n_files
+
+
+def test_enhanced_source_with_a_volume_split_over_files_is_rejected(tmp_path):
+    # 2 volumes x 5 slices in 5 files of 2 frames: the first volume spans three files.
+    nifti, _ = _source(tmp_path, make_enhanced(make_4d(n_volumes=2), n_files=5))
+    _map(nifti, tmp_path / "map.nii.gz")
+    _expect_error(tmp_path, nifti, tmp_path / "map.nii.gz", "several multi-frame")
+
+
+def _real_4d_maps(tmp_path: Path, root: Path) -> None:
+    """Convert every series under ``root``; a map of each 4D one must reference every volume."""
+    dataset = tmp_path / "dataset"
+    rows = [r for r in forward(root, dataset) if r["n_volumes"] > 1]
+    assert rows
+    for row in rows:
+        nifti = dataset / row["nifti_path"]
+        work = tmp_path / f"series-{row['series_id']}"
+        work.mkdir()
+        out, values, _ = _to_pmap(work, nifti)
+        paths = series_files(dataset, root, row["series_id"])
+        # Real data: orientation rounding noise per image, allow 0.01 voxel.
+        _check_4d(out, paths, values, nib.load(nifti).affine, atol=1e-2)
+
+
+@pytest.mark.network
+def test_maps_of_real_classic_4d_series(tmp_path, dcm_qa):
+    _real_4d_maps(tmp_path, dcm_qa("dcm_qa_pdt2"))  # Siemens dual echo PD/T2
+
+
+@pytest.mark.network
+@pytest.mark.parametrize("vendor", ["Philips", "Siemens"])
+def test_maps_of_real_enhanced_4d_series(tmp_path, dcm_qa, vendor):
+    # Philips: field map, fMRI and T1 (magnitude/phase), all volumes in one file each;
+    # Siemens XA10: one file per time point.
+    _real_4d_maps(tmp_path, dcm_qa("dcm_qa_enh", vendor))
+
+
+@pytest.mark.network
+@pytest.mark.parametrize("enhanced", [False, True], ids=["classic", "enhanced"])
+def test_pmap_of_4d_source_validates_apart_from_functional_group_false_positives(
+    tmp_path, iod_errors, enhanced
+):
+    series = make_4d(SPECS["oblique"], kind="echo")
+    nifti, _ = _source(tmp_path, make_enhanced(series) if enhanced else series)
+    out, _, _ = _to_pmap(tmp_path, nifti)
+    assert {(module, code.name) for module, _, code in iod_errors(out)} <= {
+        ("Multi-frame Functional Groups", "TagUnexpected")
+    }
 
 
 @pytest.mark.network
@@ -281,11 +399,11 @@ def test_existing_output_is_never_overwritten(tmp_path, written):
         pmap.to_pmap(written[1], written[2], pmap.load_metadata(_metadata(tmp_path)), written[0])
 
 
-def test_4d_source_is_rejected(tmp_path):
+def test_4d_map_of_4d_source_is_rejected(tmp_path):
     nifti, _ = _source(tmp_path, make_4d())
     img = nib.load(nifti)
-    nib.save(nib.Nifti1Image(np.ones(img.shape[:3], np.float32), img.affine), tmp_path / "m.nii.gz")
-    _expect_error(tmp_path, nifti, tmp_path / "m.nii.gz", "4D")
+    nib.save(nib.Nifti1Image(np.ones(img.shape, np.float32), img.affine), tmp_path / "m.nii.gz")
+    _expect_error(tmp_path, nifti, tmp_path / "m.nii.gz", "shape")
 
 
 @pytest.mark.parametrize(
@@ -321,3 +439,12 @@ def test_cli_to_pmap(tmp_path):
     result = CliRunner().invoke(main, [*args, str(out)])
     assert result.exit_code == 1
     assert "already exists" in result.output
+
+
+def test_cli_to_pmap_counts_every_volume(tmp_path):
+    nifti, _ = _source(tmp_path, make_4d(kind="diffusion"))
+    _map(nifti, tmp_path / "map.nii.gz")
+    args = ["to-pmap", str(nifti), str(tmp_path / "map.nii.gz"), str(_metadata(tmp_path))]
+    result = CliRunner().invoke(main, [*args, str(tmp_path / "pm.dcm")])
+    assert result.exit_code == 0, result.output
+    assert result.output == "Wrote DICOM Parametric Map (float32) on 15 source images.\n"

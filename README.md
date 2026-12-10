@@ -4,7 +4,7 @@
 
 Lossless DICOM ⇄ NIfTI round trips for MRI series, as a basis for derivatives (segmentations,
 ADC/QSM maps) that are written back as properly referenced DICOM (SEG, Parametric Map, or
-derived MR images for any PACS).
+derived MR images for any PACS or viewer, also from enhanced multi-frame sources).
 
 **Research use only — not for clinical or diagnostic use.** A converted dataset **identifies
 patients** (file names are built from PatientName and StudyDate): never share it as is.

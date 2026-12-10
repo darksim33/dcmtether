@@ -23,6 +23,7 @@ from dcmtether.derived import (
     EQUIPMENT,
     DerivedError,
     check_output,
+    check_references,
     load_on_grid,
     load_source,
     series_description,
@@ -163,6 +164,8 @@ def to_pmap(
     with quiet_pydicom():
         parametric_map = hd.pm.ParametricMap(
             source_images=source.images,
+            further_source_images=source.further or None,
+            plane_positions=source.plane_positions,
             pixel_array=pixel_array,
             series_instance_uid=series_uid,
             series_number=metadata.series_number,
@@ -181,5 +184,6 @@ def to_pmap(
             **EQUIPMENT,
         )
         parametric_map.SeriesDescription = series_description(metadata.series_description)
+    check_references(parametric_map, source)
     write(parametric_map, output)
-    return PmapResult(output, pixel_array.dtype.name, len(source.images), uid_fallback)
+    return PmapResult(output, pixel_array.dtype.name, source.n_sources, uid_fallback)

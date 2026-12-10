@@ -595,6 +595,28 @@ def _sidecar_value(ds: pydicom.Dataset, keyword: str, scale: float | None):
     return value
 
 
+#: Siemens MyoMaps T2 mapping stores the T2 preparation time only in ImageComments
+#: ("T2 prep. duration = 25 ms"). Only the number is used: the comment is free text.
+_T2_PREP = re.compile(r"T2\s*prep\.?\s*duration\s*=\s*(\d+(?:\.\d+)?)\s*ms", re.I)
+
+
+def _t2_prep_duration(ds: pydicom.Dataset) -> float | None:
+    """T2 preparation time in seconds from ImageComments, else ``None``."""
+    comments = ds.get("ImageComments")
+    match = _T2_PREP.search(comments) if isinstance(comments, str) else None
+    return None if match is None else round(float(match.group(1)) * 1e-3, 9)
+
+
+def _place(out: dict, per_volume: dict, key: str, values: list) -> None:
+    """One value for all volumes at the top level, differing values under ``per_volume``."""
+    if all(v is None for v in values):
+        return
+    if all(v == values[0] for v in values):
+        out[key] = values[0]
+    else:
+        per_volume[key] = values
+
+
 def _is_diffusion_suffix(suffix: naming.Suffix) -> bool:
     return suffix.value == DWI_SUFFIX.value or suffix.value in naming.DIFFUSION_MAP_SUFFIXES
 
@@ -670,14 +692,9 @@ def sidecar(
         for keyword, key, scale in _SIDECAR_KEYWORDS:
             if key in out or key in per_volume:
                 continue  # an earlier keyword already filled it
-            values = [_sidecar_value(ds, keyword, scale) for ds in volumes]
-            if all(v is None for v in values):
-                continue
-            if all(v == values[0] for v in values):
-                if values[0] is not None:
-                    out[key] = values[0]
-            else:
-                per_volume[key] = values
+            _place(out, per_volume, key, [_sidecar_value(ds, keyword, scale) for ds in volumes])
+        if "T2PrepDuration" not in per_volume:
+            _place(out, per_volume, "T2PrepDuration", [_t2_prep_duration(ds) for ds in volumes])
     direction = "InPlanePhaseEncodingDirection"
     if direction in out:
         axis = phase_encoding_axis(out[direction], ornt)
@@ -820,6 +837,8 @@ Philips; named in `DcmTether.DiffusionSource`). GE/Philips gradients are not in 
 coordinates and are listed unconverted as `DiffusionGradientVendor`. They are always under
 `PerVolume`, also for a series with a single volume (e.g. one series per b-value). A b-matrix
 (standard enhanced-MR elements or Siemens' private tag) is listed as `DiffusionBMatrix`.
+The T2 preparation times of Siemens MyoMaps T2 mapping (stored only in ImageComments) are
+listed as `T2PrepDuration`, in seconds.
 
 `InPlanePhaseEncodingDirection` (`ROW`/`COL`) is also given as `PhaseEncodingAxis`, the NIfTI
 voxel axis (`i`/`j`/`k`) it runs along. DICOM does not record the polarity, so there is no
