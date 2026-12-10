@@ -134,6 +134,11 @@ from `MRFOVGeometrySequence`), and as `PhaseEncodingAxis`: the NIfTI voxel axis 
 or `k`) it runs along, after the reorientation to closest RAS. DICOM does not record the
 polarity, so there is no `PhaseEncodingDirection` (`j` vs `j-`).
 
+`T2PrepDuration` (seconds) is the T2 preparation time of Siemens MyoMaps T2 mapping, which
+stores it only as text in `ImageComments` (0020,4000), e.g. `T2 prep. duration = 25 ms`. It
+follows the same rules as the other keys (under `PerVolume` when it differs between volumes).
+Only the number is taken; the comment itself is not copied.
+
 `PerVolume` uses the same keys and units as the top level: times are in seconds, and the
 echo time of an enhanced series (`EffectiveEchoTime`) is listed as `EchoTime`. Attributes
 without a sidecar key (`EchoNumbers`, `TriggerTime`, diffusion values, …) are listed under

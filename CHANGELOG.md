@@ -35,6 +35,9 @@ file formats).
     every volume's frame at that slice.
   - Every frame is checked against the source NIfTI's grid; a source that cannot be
     flattened is refused with a message and nothing is written.
+- `T2PrepDuration` in the sidecar (seconds; under `DcmTether.PerVolume` when it differs between
+  volumes): the T2 preparation time of Siemens MyoMaps T2 mapping, which stores it only as text
+  in ImageComments (`T2 prep. duration = 25 ms`). The comment itself is not copied.
 
 ## [0.4.0] - 2026-12-01
 
