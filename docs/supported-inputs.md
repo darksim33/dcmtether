@@ -42,6 +42,5 @@ its first three axes). Not supported yet:
 
 - SEG and Parametric Map: enhanced (multi-frame) sources with a volume split over several
   files.
-- `to-mr`: enhanced sources.
 
 See [4D sources](usage.md#4d-sources).

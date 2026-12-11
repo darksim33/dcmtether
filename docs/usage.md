@@ -174,7 +174,9 @@ Examples are a T2* map of a multi-echo series or an ADC map of a diffusion serie
   gives the geometry.
 - `to-mr` builds each image from the header of the first volume's image at that slice. Values
   that differ between the volumes there describe one volume only (echo time, b-value, time
-  point, acquisition time, …), so they are written empty.
+  point, acquisition time, …), so they are written empty. Exceptions are ScanningSequence,
+  SequenceVariant and FrameOfReferenceUID: DICOM requires a value, so the first volume's is
+  written.
 - `to-seg` and `to-pmap` need each volume of an enhanced (multi-frame) source in one file.
   Both common layouts work: all volumes in one file (Philips, Canon) and one file per volume
   (Siemens XA). `to-mr` takes any layout, also volumes split over several files.
