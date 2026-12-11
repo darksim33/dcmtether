@@ -43,6 +43,7 @@ dev = [
     "dicom-validator>=0.9.0",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
+    "simpleitk>=2.5.8",
     "sv-ttk>=2.6.1",
     "zstandard>=0.25.0",
 ]

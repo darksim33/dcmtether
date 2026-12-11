@@ -26,7 +26,8 @@ What works today is described in [supported inputs](supported-inputs.md).
 
 ## Derivatives
 
-- Derivatives of **4D sources**.
+- Derivatives of **enhanced (multi-frame) 4D sources whose volumes are split over several
+  files**, and `to-mr` from enhanced sources.
 - Derivatives on a **grid other than the source's** (e.g. a cropped or resampled label map).
 - **Batch derivatives**: convert everything under `dataset/derivatives/<tool>/` to SEG,
   Parametric Map or derived MR in one go.

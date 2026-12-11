@@ -327,6 +327,35 @@ def test_merged_tether_of_4d_series(tmp_path):
     assert dt.compare(tmp_path / "src", rebuilt).identical
 
 
+def test_map_of_merged_series_references_every_series(tmp_path):
+    import pydicom
+    from derivatives import check_references, source_views
+    from test_pmap import META
+
+    series = [_b_series(0, 5), _b_series(50, 6), _b_series(800, 7)]
+    dataset = _dataset(tmp_path, *series)
+    [group] = dt.merge_series(dataset).groups
+    merged = nib.load(group.path)
+    adc = np.full(merged.shape[:3], 1e-3, np.float32)
+    nib.save(nib.Nifti1Image(adc, merged.affine), tmp_path / "adc.nii.gz")
+
+    result = dt.to_pmap(group.path, tmp_path / "adc.nii.gz", META, tmp_path / "pm.dcm", log=False)
+    assert result.n_sources == 15  # 5 slices x 3 series
+    pm = pydicom.dcmread(result.path)
+    sources = sorted((tmp_path / "src").rglob("IM_*"))
+    check_references(pm, source_views(sources), merged.affine)
+    assert {s.SeriesInstanceUID for s in pm.ReferencedSeriesSequence} == {
+        s.series_instance_uid for s in series
+    }
+
+    # The same map on the first series alone references less: new UIDs.
+    [first] = [r for r in output_rows(dataset) if r["series_id"] == _ids_by_number(dataset)[5]]
+    single = dt.to_pmap(
+        dataset / first["nifti_path"], tmp_path / "adc.nii.gz", META, tmp_path / "1.dcm", log=False
+    )
+    assert pydicom.dcmread(single.path).SOPInstanceUID != pm.SOPInstanceUID
+
+
 # --- Siemens XA split series (MFSPLIT) ---------------------------------------------------------
 
 XA_MAGNITUDE = ["ORIGINAL", "PRIMARY", "M", "MFSPLIT", "NORM"]

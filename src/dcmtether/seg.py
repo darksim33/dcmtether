@@ -23,6 +23,7 @@ from dcmtether.derived import (
     DerivedError,
     Source,
     check_output,
+    check_references,
     load_on_grid,
     load_source,
     series_description,
@@ -243,6 +244,8 @@ def to_seg(
     with quiet_pydicom():
         segmentation = hd.seg.Segmentation(
             source_images=source.images,
+            further_source_images=source.further or None,
+            plane_positions=source.plane_positions,
             pixel_array=pixel_array,
             segmentation_type=hd.seg.SegmentationTypeValues.BINARY,
             segment_descriptions=[
@@ -260,5 +263,6 @@ def to_seg(
             **EQUIPMENT,
         )
         segmentation.SeriesDescription = series_description(metadata.series_description)
+    check_references(segmentation, source)
     write(segmentation, output)
-    return SegResult(output, numbering, len(source.images), uid_fallback)
+    return SegResult(output, numbering, source.n_sources, uid_fallback)
