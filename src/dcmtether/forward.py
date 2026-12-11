@@ -132,6 +132,11 @@ def read_label_input(series_id: int, path: Path, diffusion: bool = False) -> Lab
         image_type = ds.get("ImageType") or ()
         if isinstance(image_type, str):
             image_type = (image_type,)
+        # Enhanced MR keeps the timing in the functional groups: take the first frame's.
+        view = frames.frame_views(ds)[0]
+        echo_time = _float(view, "EchoTime")
+        if echo_time is None:
+            echo_time = _float(view, "EffectiveEchoTime")
         return LabelInput(
             series_id=series_id,
             patient_id=str(ds.get("PatientID", "")) or None,
@@ -142,9 +147,9 @@ def read_label_input(series_id: int, path: Path, diffusion: bool = False) -> Lab
             series_number=int(series_number) if series_number not in (None, "") else None,
             series_description=str(ds.get("SeriesDescription", "")) or None,
             protocol_name=str(ds.get("ProtocolName", "")) or None,
-            repetition_time=_float(ds, "RepetitionTime"),
-            echo_time=_float(ds, "EchoTime"),
-            inversion_time=_float(ds, "InversionTime"),
+            repetition_time=_float(view, "RepetitionTime"),
+            echo_time=echo_time,
+            inversion_time=_float(view, "InversionTime"),
             image_type=tuple(str(v) for v in image_type),
             diffusion=diffusion,
         )
