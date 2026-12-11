@@ -36,6 +36,14 @@ file formats).
   - Every frame is checked against the source NIfTI's grid; a source that cannot be
     flattened is refused with a message and nothing is written.
 
+### Fixed
+
+- Enhanced MR: the inversion time is read from `InversionTimes` (`MRModifierSequence`) if
+  there is no `InversionTime`, so series whose volumes differ only by it are converted and the
+  sidecar lists it. A frame with several values is left without one.
+- Enhanced MR: file naming reads echo, repetition and inversion time from the functional
+  groups.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
