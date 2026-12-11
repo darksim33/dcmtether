@@ -7,6 +7,14 @@ file formats).
 
 ## [Unreleased]
 
+### Fixed
+
+- Enhanced MR: the inversion time is read from `InversionTimes` (`MRModifierSequence`) if
+  there is no `InversionTime`, so series whose volumes differ only by it are converted and the
+  sidecar lists it. A frame with several values is left without one.
+- Enhanced MR: file naming reads echo, repetition and inversion time from the functional
+  groups.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
