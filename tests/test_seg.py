@@ -250,6 +250,26 @@ def test_seg_of_4d_source_references_every_volume(tmp_path, kind):
 
 
 @pytest.mark.parametrize("n_files", [1, 3], ids=["all-volumes-in-one-file", "one-file-per-volume"])
+def test_seg_of_single_slice_enhanced_4d_source_with_shared_position(tmp_path, n_files):
+    series = make_enhanced(make_4d(SeriesSpec(n_slices=1), kind="echo"), n_files=n_files)
+    for ds in series.datasets:  # one slice position: allowed in the shared groups
+        per_frame = ds.PerFrameFunctionalGroupsSequence
+        shared = ds.SharedFunctionalGroupsSequence[0]
+        shared.PlanePositionSequence = per_frame[0].PlanePositionSequence
+        for item in per_frame:
+            del item.PlanePositionSequence
+    nifti, src = _source(tmp_path, series)
+    out, _, result = _to_seg(tmp_path, nifti)
+    check_references(
+        pydicom.dcmread(out),
+        source_views(src.iterdir()),
+        nib.load(nifti).affine,
+        every_position=False,
+    )
+    assert result.n_sources == n_files
+
+
+@pytest.mark.parametrize("n_files", [1, 3], ids=["all-volumes-in-one-file", "one-file-per-volume"])
 def test_seg_of_enhanced_4d_source_references_every_frame(tmp_path, n_files):
     series = make_enhanced(make_4d(SPECS["oblique"], kind="echo"), n_files=n_files)
     nifti, src = _source(tmp_path, series)
