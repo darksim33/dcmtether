@@ -26,7 +26,7 @@ from synthetic import (
 
 from dcmtether import orientation
 from dcmtether.cli import main
-from dcmtether.forward import convert_dataset
+from dcmtether.forward import convert_dataset, read_label_input
 from dcmtether.manifest import SCHEMA_VERSION, ManifestError, update_manifest, write_manifest
 from dcmtether.scanning import scan
 
@@ -1158,6 +1158,44 @@ def test_enhanced_sidecar_uses_functional_groups(tmp_path):
     # under the sidecar key, in seconds; the DICOM keyword stays in VolumeKey only
     assert sidecar["DcmTether"]["PerVolume"] == {"EchoTime": [0.015, 0.03, 0.045]}
     assert sidecar["SliceThickness"] == 3.0  # from PixelMeasuresSequence
+
+
+def _with_inversion_times(n_volumes: int) -> SyntheticSeries:
+    """Enhanced MR with the inversion time only in MRModifierSequence, one per volume."""
+    classic = make_4d(n_volumes=n_volumes, kind="none")
+    series = make_enhanced(classic)
+    n_slices = len(classic.datasets) // n_volumes
+    [ds] = series.datasets
+    for n, groups in enumerate(ds.PerFrameFunctionalGroupsSequence):
+        modifier = pydicom.Dataset()
+        modifier.InversionTimes = [100.0 * (n // n_slices + 1)]
+        groups.MRModifierSequence = [modifier]
+    return series
+
+
+def test_enhanced_inversion_times_tell_volumes_apart(tmp_path):
+    volume_key, per_volume = _per_volume(tmp_path, _with_inversion_times(3))
+    assert volume_key == ["InversionTime"]
+    assert per_volume == {"InversionTime": [0.1, 0.2, 0.3]}
+
+
+def test_enhanced_single_inversion_time_in_sidecar(tmp_path):
+    dataset = _dataset(tmp_path, _with_inversion_times(1))
+    convert_dataset(dataset)
+    nifti = _single_output(dataset)
+    sidecar = json.loads(nifti.with_suffix("").with_suffix(".json").read_text("utf-8"))
+    assert sidecar["InversionTime"] == 0.1
+
+
+def test_enhanced_label_input_reads_timing_from_functional_groups(tmp_path):
+    series = _with_inversion_times(1)
+    for ds in series.datasets:
+        if "EchoTime" in ds:
+            del ds.EchoTime  # only EffectiveEchoTime in MREchoSequence remains
+    [path] = write_series(series, tmp_path)
+    label = read_label_input(1, path)
+    assert label.echo_time == 15.0
+    assert label.inversion_time == 100.0
 
 
 ADC_IMAGE_TYPE = ["DERIVED", "PRIMARY", "DIFFUSION", "ADC"]
