@@ -1,6 +1,6 @@
 [project]
 name = "dcmtether"
-version = "0.4.0"
+version = "0.5.0"
 description = "Lossless DICOM <-> NIfTI round trips for MRI series, with properly referenced DICOM derivatives. Research use only."
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -21,10 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # The desktop app (dcmtether-gui): uv tool install "dcmtether[gui]"
-gui = [
-    "darkdetect>=0.8.0",
-    "sv-ttk>=2.6.1",
-]
+gui = ["darkdetect>=0.8.0", "sv-ttk>=2.6.1"]
 
 [project.scripts]
 dcmtether = "dcmtether.cli:main"
