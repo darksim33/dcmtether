@@ -7,6 +7,12 @@ file formats).
 
 ## [Unreleased]
 
+### Changed
+
+- Internal modules moved into the subpackages `core`, `dicom`, `convert` and `derived`
+  (for example `dcmtether.forward` is now `dcmtether.convert.forward`). The Python API in
+  `dcmtether.__all__`, the CLI and the file formats are unchanged.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added
