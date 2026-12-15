@@ -137,7 +137,9 @@ polarity, so there is no `PhaseEncodingDirection` (`j` vs `j-`).
 `T2PrepDuration` (seconds) is the T2 preparation time of Siemens MyoMaps T2 mapping, which
 stores it only as text in `ImageComments` (0020,4000), e.g. `T2 prep. duration = 25 ms`. It
 follows the same rules as the other keys (under `PerVolume` when it differs between volumes).
-Only the number is taken; the comment itself is not copied.
+Only the number in milliseconds is taken (`ms` is required; other spellings or units are not
+recognised and leave the key out). The comment itself is not copied into the sidecar; the
+`*.tether.json` still holds it, like every header element.
 
 `PerVolume` uses the same keys and units as the top level: times are in seconds, and the
 echo time of an enhanced series (`EffectiveEchoTime`) is listed as `EchoTime`. Attributes
