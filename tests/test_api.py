@@ -14,8 +14,8 @@ from test_pmap import META as PMAP_META
 from test_seg import META as SEG_META
 
 import dcmtether as dt
-from dcmtether import log
 from dcmtether.cli import main
+from dcmtether.convert import log
 
 API = {
     "ConversionError",
@@ -106,8 +106,8 @@ def test_public_names():
 
 
 def test_functions_do_not_shadow_modules():
-    import dcmtether.comparison as comparison
-    import dcmtether.scanning as scanning
+    import dcmtether.convert.comparison as comparison
+    import dcmtether.dicom.scanning as scanning
 
     assert scanning.scan is not dt.scan and callable(dt.scan)
     assert comparison.compare_series is not dt.compare and callable(dt.compare)

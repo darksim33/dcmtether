@@ -24,11 +24,16 @@ from synthetic import (
     write_series,
 )
 
-from dcmtether import orientation
 from dcmtether.cli import main
-from dcmtether.forward import _t2_prep_duration, convert_dataset, read_label_input
-from dcmtether.manifest import SCHEMA_VERSION, ManifestError, update_manifest, write_manifest
-from dcmtether.scanning import scan
+from dcmtether.convert.forward import _t2_prep_duration, convert_dataset, read_label_input
+from dcmtether.convert.manifest import (
+    SCHEMA_VERSION,
+    ManifestError,
+    update_manifest,
+    write_manifest,
+)
+from dcmtether.dicom import orientation
+from dcmtether.dicom.scanning import scan
 
 # Synthetic defaults: PatientName "Synthetic^Phantom", StudyDate 20260101, description
 # "SYNTHETIC", no ProtocolName, TR 500 / TE 15 → T1w by parameters.

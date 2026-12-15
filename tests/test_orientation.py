@@ -4,7 +4,7 @@ import nibabel as nib
 import numpy as np
 import pytest
 
-from dcmtether import orientation
+from dcmtether.dicom import orientation
 
 
 def _all_axis_permutations_and_flips():

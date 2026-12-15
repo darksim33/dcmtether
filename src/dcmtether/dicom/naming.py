@@ -1,4 +1,4 @@
-"""File names, in one of two forms (fixed per dataset, see :mod:`dcmtether.forward`).
+"""File names, in one of two forms (fixed per dataset, see :mod:`dcmtether.convert.forward`).
 
 Short (the default), in ``sub-<FamilyGivenMiddle>/ses-<YYYYMMDD[THHMM]>/<datatype>/``::
 

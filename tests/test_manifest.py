@@ -5,9 +5,10 @@ from contextlib import closing
 import pytest
 from synthetic import SeriesSpec, make_localizer, make_series, write_series
 
-from dcmtether import __version__, manifest
-from dcmtether.manifest import MANIFEST_NAME, SCHEMA_VERSION, write_manifest
-from dcmtether.scanning import scan
+from dcmtether import __version__
+from dcmtether.convert import manifest
+from dcmtether.convert.manifest import MANIFEST_NAME, SCHEMA_VERSION, write_manifest
+from dcmtether.dicom.scanning import scan
 
 
 @pytest.fixture

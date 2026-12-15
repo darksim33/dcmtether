@@ -2,9 +2,9 @@ from click.testing import CliRunner
 from synthetic import make_4d, make_series, write_series
 
 from dcmtether.cli import main
-from dcmtether.forward import convert_dataset
-from dcmtether.manifest import write_manifest
-from dcmtether.scanning import scan
+from dcmtether.convert.forward import convert_dataset
+from dcmtether.convert.manifest import write_manifest
+from dcmtether.dicom.scanning import scan
 
 
 class Recorder:

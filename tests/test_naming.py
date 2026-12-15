@@ -1,7 +1,7 @@
 import pytest
 
-from dcmtether import naming
-from dcmtether.naming import LabelError, contrast_suffix
+from dcmtether.dicom import naming
+from dcmtether.dicom.naming import LabelError, contrast_suffix
 
 
 @pytest.mark.parametrize(

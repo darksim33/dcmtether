@@ -22,12 +22,13 @@ from synthetic import make_4d, make_enhanced, make_series, write_series
 from test_pmap import META as PMAP_META
 from test_seg import META as SEG_META
 
-from dcmtether import __version__, derived_mr
+from dcmtether import __version__
 from dcmtether.cli import main
-from dcmtether.forward import convert_dataset
-from dcmtether.manifest import write_manifest
-from dcmtether.orientation import LPS_TO_RAS
-from dcmtether.scanning import Status, scan
+from dcmtether.convert.forward import convert_dataset
+from dcmtether.convert.manifest import write_manifest
+from dcmtether.derived import mr as derived_mr
+from dcmtether.dicom.orientation import LPS_TO_RAS
+from dcmtether.dicom.scanning import Status, scan
 
 
 def _source(tmp_path: Path, series) -> tuple[Path, Path]:

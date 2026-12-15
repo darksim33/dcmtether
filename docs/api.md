@@ -15,7 +15,7 @@ dt.compare("/path/to/dicom/series", "rebuilt/").identical  # True
 ```
 
 Only the names listed on this page (`dcmtether.__all__`) are the API. Modules such as
-`dcmtether.forward` or `dcmtether.manifest` are internal and may change.
+`dcmtether.convert.forward` or `dcmtether.convert.manifest` are internal and may change.
 
 ## Rules that hold for every function
 

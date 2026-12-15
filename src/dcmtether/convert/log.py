@@ -16,9 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dcmtether import __version__
-from dcmtether.errors import DcmtetherError
-from dcmtether.manifest import MANIFEST_NAME
-from dcmtether.scanning import LOG_DIR
+from dcmtether.convert.manifest import MANIFEST_NAME
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.dicom.scanning import LOG_DIR
 
 #: Log files of any version: ``dcmtether.jsonl`` (before the names had a timestamp),
 #: ``dcmtether_<time>.jsonl`` and ``dcmtether_<time>_<n>.jsonl`` (same second).

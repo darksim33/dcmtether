@@ -4,11 +4,11 @@ from pathlib import Path
 
 from dcmtether import report
 from dcmtether.api import ConversionResult, DcmResult, ScanSummary, SeriesInfo
-from dcmtether.derived_mr import DerivedMRResult
-from dcmtether.forward import Outcome
-from dcmtether.manifest import ManifestUpdate
-from dcmtether.merge import MergedGroup, MergeResult
-from dcmtether.scanning import Status
+from dcmtether.convert.forward import Outcome
+from dcmtether.convert.manifest import ManifestUpdate
+from dcmtether.convert.merge import MergedGroup, MergeResult
+from dcmtether.derived.mr import DerivedMRResult
+from dcmtether.dicom.scanning import Status
 
 SUMMARY = ScanSummary(
     n_files=12,

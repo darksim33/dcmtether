@@ -9,7 +9,7 @@ import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
-from dcmtether.errors import DcmtetherError
+from dcmtether.core.errors import DcmtetherError
 
 
 @dataclass(frozen=True)

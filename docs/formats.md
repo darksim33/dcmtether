@@ -190,7 +190,7 @@ BIDS way then) gets `file_names` `bids`, so its new series are named like the ol
 on the dataset. `<time>` is the UTC start of the command (`YYYYMMDDTHHMMSS`; `_2`, `_3`, …
 are added within the same second). `run`, `scan` and `to-nii` start a file each; `to-dcm`,
 `to-seg`, `to-pmap`, `to-mr` and `merge` append to the newest one, or start one if there is none. A
-`logs/dcmtether.jsonl` from before the names had a timestamp is left as it is. Fields come from a fixed allowlist (`dcmtether.log.ALLOWED_FIELDS`): `time`,
+`logs/dcmtether.jsonl` from before the names had a timestamp is left as it is. Fields come from a fixed allowlist (`dcmtether.convert.log.ALLOWED_FIELDS`): `time`,
 `version`, `command`, `event`, `series_id`, `series_ids`, `status`, `reason`, counts (`count`, `outputs`,
 `n_files`, `n_series`, `n_converted`, `n_failed`, …), lists of series ids (`new`,
 `rescanned`, `unchanged`, `changed_after_conversion`, `missing`) and `kind`. Events: `start`,

@@ -14,8 +14,10 @@ from pydicom.valuerep import DS
 from roundtrip import SPECS, forward
 from synthetic import make_4d, make_enhanced, make_series, write_series
 
-from dcmtether import __version__, orientation, pmap
+from dcmtether import __version__
 from dcmtether.cli import main
+from dcmtether.derived import pmap
+from dcmtether.dicom import orientation
 
 #: dcmqi parametric map metadata template (https://qiicr.org/dcmqi/#/pm).
 META = {

@@ -9,11 +9,11 @@ from click.testing import CliRunner
 from roundtrip import manifest_rows, output_rows
 from synthetic import SeriesSpec, make_4d, make_series, write_series
 
-from dcmtether import naming
 from dcmtether.cli import main
-from dcmtether.forward import convert_dataset
-from dcmtether.manifest import ManifestError, update_manifest, write_manifest
-from dcmtether.scanning import scan
+from dcmtether.convert.forward import convert_dataset
+from dcmtether.convert.manifest import ManifestError, update_manifest, write_manifest
+from dcmtether.dicom import naming
+from dcmtether.dicom.scanning import scan
 
 
 def _run(source: Path, dataset: Path, *extra: str):

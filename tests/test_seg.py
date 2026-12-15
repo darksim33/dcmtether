@@ -15,8 +15,10 @@ from pydicom.uid import RLELossless
 from roundtrip import SPECS, forward
 from synthetic import SeriesSpec, compressed, make_4d, make_enhanced, make_series, write_series
 
-from dcmtether import __version__, orientation, seg
+from dcmtether import __version__
 from dcmtether.cli import main
+from dcmtether.derived import seg
+from dcmtether.dicom import orientation
 
 #: dcmqi segmentation metadata template (https://qiicr.org/dcmqi/#/seg).
 META = {
@@ -308,8 +310,8 @@ def test_orientation_noise_between_source_images_is_accepted(tmp_path):
 
 
 def _lps_affine(enhanced: pydicom.Dataset) -> np.ndarray:
-    from dcmtether import forward as fw
-    from dcmtether import frames
+    from dcmtether.convert import forward as fw
+    from dcmtether.dicom import frames
 
     return fw.volume_affine(frames.frame_views(enhanced))
 

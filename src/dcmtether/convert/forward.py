@@ -18,11 +18,13 @@ import pydicom
 from nibabel.openers import ImageOpener
 from nibabel.volumeutils import array_to_file
 
-from dcmtether import __version__, diffusion, frames, manifest, naming, orientation, tether
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.errors import DcmtetherError
-from dcmtether.progress import Progress, no_progress
-from dcmtether.scanning import Part, Series, Status, classify, read_instances
+from dcmtether import __version__
+from dcmtether.convert import manifest
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.core.progress import Progress, no_progress
+from dcmtether.dicom import diffusion, frames, naming, orientation, tether
+from dcmtether.dicom.scanning import Part, Series, Status, classify, read_instances
 
 DATATYPE_DIR = "anat"
 DWI_DIR = "dwi"
@@ -671,7 +673,7 @@ def sidecar(
     """Readable metadata (keyword: value). Not used for recovery; no patient identifiers.
 
     ``datasets`` are the images (classic datasets or enhanced frame views, see
-    :mod:`dcmtether.frames`). Values come from the first image of each volume; values that
+    :mod:`dcmtether.dicom.frames`). Values come from the first image of each volume; values that
     differ between volumes go to ``DcmTether.PerVolume`` (one entry per volume) instead of the
     top level. ``PerVolume`` follows the same key and unit rules as the top level (times in
     seconds), also for the volume-key attributes; ``VolumeKey`` names the DICOM keywords.

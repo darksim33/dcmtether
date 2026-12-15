@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pydicom
 
-from dcmtether import frames, orientation
+from dcmtether.dicom import frames, orientation
 
 #: (SOPInstanceUID, 1-based frame number for multi-frame instances, else ``None``)
 Ref = tuple[str, int | None]

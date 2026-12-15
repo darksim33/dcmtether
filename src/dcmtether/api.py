@@ -2,9 +2,9 @@
 
 The functions do what the commands do, on a dataset folder, and return what the CLI prints as
 result objects. A series that cannot be converted does not raise: it is listed in the result.
-Errors that stop a command raise a :class:`dcmtether.errors.DcmtetherError`; their messages
+Errors that stop a command raise a :class:`dcmtether.core.errors.DcmtetherError`; their messages
 never contain element values, names, UIDs or paths. Unless ``log=False``, commands that work
-on a dataset write to its log (:mod:`dcmtether.log`), with the same records as the CLI.
+on a dataset write to its log (:mod:`dcmtether.convert.log`), with the same records as the CLI.
 """
 
 import os
@@ -13,12 +13,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dcmtether import derived_mr, merge, pmap, reverse, scanning, seg, tether, uids
-from dcmtether.comparison import Report, compare_series, dicom_files
-from dcmtether.derived_mr import DerivedMRResult
-from dcmtether.forward import Outcome, convert_dataset
-from dcmtether.log import DatasetLog, find_dataset, logged
-from dcmtether.manifest import (
+from dcmtether.convert import merge, reverse
+from dcmtether.convert.comparison import Report, compare_series, dicom_files
+from dcmtether.convert.forward import Outcome, convert_dataset
+from dcmtether.convert.log import DatasetLog, find_dataset, logged
+from dcmtether.convert.manifest import (
     ManifestError,
     ManifestUpdate,
     manifest_path,
@@ -27,11 +26,16 @@ from dcmtether.manifest import (
     update_manifest,
     write_manifest,
 )
-from dcmtether.merge import MergeResult
-from dcmtether.pmap import PmapResult
-from dcmtether.progress import Progress, no_progress
-from dcmtether.scanning import ScanResult, Status
-from dcmtether.seg import SegResult
+from dcmtether.convert.merge import MergeResult
+from dcmtether.core import uids
+from dcmtether.core.progress import Progress, no_progress
+from dcmtether.derived import mr as derived_mr
+from dcmtether.derived import pmap, seg
+from dcmtether.derived.mr import DerivedMRResult
+from dcmtether.derived.pmap import PmapResult
+from dcmtether.derived.seg import SegResult
+from dcmtether.dicom import scanning, tether
+from dcmtether.dicom.scanning import ScanResult, Status
 
 type StrPath = str | os.PathLike[str]
 

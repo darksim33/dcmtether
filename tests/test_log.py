@@ -12,8 +12,8 @@ from roundtrip import output_rows
 from synthetic import SeriesSpec, make_localizer, make_series, write_series
 from test_seg import META as SEG_META
 
-from dcmtether import log
 from dcmtether.cli import main
+from dcmtether.convert import log
 
 #: Values that identify the synthetic patient/study or the output files.
 SECRETS = ("Synthetic", "Phantom", "SYNTH-", "2.25.", "20260101", "sub-", "IM_0", "/")
