@@ -26,7 +26,7 @@ from synthetic import (
 
 from dcmtether import orientation
 from dcmtether.cli import main
-from dcmtether.forward import convert_dataset, read_label_input
+from dcmtether.forward import _t2_prep_duration, convert_dataset, read_label_input
 from dcmtether.manifest import SCHEMA_VERSION, ManifestError, update_manifest, write_manifest
 from dcmtether.scanning import scan
 
@@ -176,6 +176,88 @@ def test_per_volume_echo_time_in_seconds_without_echo_numbers(tmp_path):
     volume_key, per_volume = _per_volume(tmp_path, series)
     assert volume_key == ["EchoTime"]  # the DICOM keyword
     assert per_volume == {"EchoTime": [0.015, 0.03, 0.045]}
+
+
+def _t2_prep_series(comments: list[str]) -> SyntheticSeries:
+    """Siemens MyoMaps T2 mapping: volumes told apart by AcquisitionNumber, the T2 preparation
+    time only in ImageComments."""
+    series = make_4d(n_volumes=len(comments), kind="none")
+    per_volume = len(series.datasets) // len(comments)
+    for ds in series.datasets:
+        v = (ds.InstanceNumber - 1) // per_volume
+        ds.AcquisitionNumber = v + 1
+        ds.ImageComments = comments[v]
+    return series
+
+
+def test_per_volume_t2_prep_duration(tmp_path):
+    series = _t2_prep_series([f"T2 prep. duration = {t} ms" for t in (0, 25, 55)])
+    dataset = _dataset(tmp_path, series)
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    info = sidecar["DcmTether"]
+    assert info["VolumeKey"] == ["AcquisitionNumber"]
+    assert info["PerVolume"]["T2PrepDuration"] == [0.0, 0.025, 0.055]  # seconds
+    assert "T2PrepDuration" not in sidecar
+    assert "ImageComments" not in sidecar and "ImageComments" not in info["PerVolume"]
+
+
+def test_sidecar_t2_prep_duration_same_for_all(tmp_path):
+    spec = SeriesSpec(extra={"ImageComments": "T2 prep. duration = 25 ms"})
+    dataset = _dataset(tmp_path, make_series(spec))
+    convert_dataset(dataset)
+    assert _sidecar_of(_single_output(dataset))["T2PrepDuration"] == 0.025
+
+
+def test_sidecar_ignores_other_image_comments(tmp_path):
+    series = _t2_prep_series(["first", "second", "third"])
+    dataset = _dataset(tmp_path, series)
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    assert "T2PrepDuration" not in sidecar
+    assert "T2PrepDuration" not in sidecar["DcmTether"]["PerVolume"]
+    assert "ImageComments" not in json.dumps(sidecar)
+
+
+@pytest.mark.parametrize(
+    ("comments", "seconds"),
+    [
+        ("T2 prep. duration = 25 ms", 0.025),
+        ("T2 prep. duration = 25.5 ms", 0.0255),
+        ("t2prep duration=0ms", 0.0),
+        ("T2PREP.  DURATION =  55  MS", 0.055),
+        ("note; T2 prep. duration = 40 ms; more text", 0.04),
+        ("T2 prep. duration = 25 s", None),  # only milliseconds are recognised
+        ("T2 prep. duration = 25,5 ms", None),  # comma decimals are not
+        ("T2 prep. duration = ms", None),
+        ("first", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_t2_prep_duration_from_image_comments(comments, seconds):
+    ds = pydicom.Dataset()
+    if comments is not None:
+        ds.ImageComments = comments
+    assert _t2_prep_duration(ds) == seconds
+
+
+def test_per_volume_t2_prep_duration_with_a_volume_without_it(tmp_path):
+    series = _t2_prep_series(["T2 prep. duration = 0 ms", "first", "T2 prep. duration = 55 ms"])
+    dataset = _dataset(tmp_path, series)
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    assert sidecar["DcmTether"]["PerVolume"]["T2PrepDuration"] == [0.0, None, 0.055]
+    assert "T2PrepDuration" not in sidecar
+
+
+def test_sidecar_t2_prep_duration_of_an_enhanced_series(tmp_path):
+    spec = SeriesSpec(extra={"ImageComments": "T2 prep. duration = 25 ms"})
+    dataset = _dataset(tmp_path, make_enhanced(make_series(spec)))
+    assert [o.ok for o in convert_dataset(dataset)] == [True]
+    sidecar = _sidecar_of(_single_output(dataset))
+    assert sidecar["T2PrepDuration"] == 0.025
+    assert "ImageComments" not in json.dumps(sidecar)
 
 
 def test_per_volume_inversion_time_in_seconds(tmp_path):
