@@ -44,9 +44,11 @@ from pydicom.tag import BaseTag, Tag
 from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage
 from pydicom.valuerep import DS
 
-from dcmtether import __version__, frames, orientation, pmap, seg, uids
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.derived import (
+from dcmtether import __version__
+from dcmtether.core import uids
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.derived import pmap, seg
+from dcmtether.derived.base import (
     CONTENT_DESCRIPTION,
     DerivedError,
     Source,
@@ -56,7 +58,8 @@ from dcmtether.derived import (
     load_source,
     series_description,
 )
-from dcmtether.scanning import ORIENTATION_TOL, POSITION_TOL_MM
+from dcmtether.dicom import frames, orientation
+from dcmtether.dicom.scanning import ORIENTATION_TOL, POSITION_TOL_MM
 
 #: Failures of derived MR creation (all derived-object failures share one type).
 DerivedMRError = DerivedError

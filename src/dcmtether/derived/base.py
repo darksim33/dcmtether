@@ -21,10 +21,12 @@ import pydicom
 from pydicom.sequence import Sequence as DicomSequence
 from pydicom.sr.coding import Code
 
-from dcmtether import orientation, reverse, tether, uids
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.errors import DcmtetherError
-from dcmtether.scanning import ORIENTATION_TOL, POSITION_TOL_MM
+from dcmtether.convert import reverse
+from dcmtether.core import uids
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.dicom import orientation, tether
+from dcmtether.dicom.scanning import ORIENTATION_TOL, POSITION_TOL_MM
 
 #: Marks every derived object (appended to SeriesDescription, in the content description).
 RESEARCH_LABEL = "RESEARCH USE ONLY"

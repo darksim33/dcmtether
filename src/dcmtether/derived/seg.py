@@ -16,8 +16,9 @@ from pydicom.sr.codedict import codes
 from pydicom.sr.coding import Code
 
 from dcmtether import __version__
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.derived import (
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.uids import uid_prefix
+from dcmtether.derived.base import (
     CONTENT_DESCRIPTION,
     EQUIPMENT,
     DerivedError,
@@ -32,7 +33,6 @@ from dcmtether.derived import (
     uids_for,
     write,
 )
-from dcmtether.uids import uid_prefix
 
 _ALGORITHM_TYPES = {v.name for v in hd.seg.SegmentAlgorithmTypeValues}
 
