@@ -11,10 +11,11 @@ import numpy as np
 import pydicom
 from pydicom.uid import UID, ExplicitVRBigEndian, ExplicitVRLittleEndian
 
-from dcmtether import forward, frames, orientation, tether
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.errors import DcmtetherError
-from dcmtether.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES, POSITION_TOL_MM
+from dcmtether.convert import forward
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.dicom import frames, orientation, tether
+from dcmtether.dicom.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES, POSITION_TOL_MM
 
 PARTIAL_SUFFIX = ".partial"
 

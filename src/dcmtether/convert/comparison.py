@@ -20,9 +20,9 @@ from pydicom.dataset import Dataset
 from pydicom.errors import InvalidDicomError
 from pydicom.uid import UID, ExplicitVRLittleEndian
 
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES
-from dcmtether.tether import element_name
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.dicom.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES
+from dcmtether.dicom.tether import element_name
 
 PIXEL_DATA = 0x7FE00010
 #: Derived from the other file meta elements; a difference there is reported on its own.

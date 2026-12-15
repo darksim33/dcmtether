@@ -38,11 +38,12 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from dcmtether import manifest, tether
-from dcmtether.errors import DcmtetherError
-from dcmtether.forward import NIFTI_SUFFIX, SIDECAR_SUFFIX, write_nifti
-from dcmtether.progress import Progress, no_progress
-from dcmtether.scanning import DERIVATIVES_DIR, MERGED_DIR
+from dcmtether.convert import manifest
+from dcmtether.convert.forward import NIFTI_SUFFIX, SIDECAR_SUFFIX, write_nifti
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.core.progress import Progress, no_progress
+from dcmtether.dicom import tether
+from dcmtether.dicom.scanning import DERIVATIVES_DIR, MERGED_DIR
 
 #: Sidecar keys that are always listed per volume (like in a converted diffusion series).
 _ALWAYS_PER_VOLUME = (
@@ -408,7 +409,7 @@ def _output_path(dataset: Path, first: _Member, in_place: bool) -> Path:
 
 
 def _merged_tether(members: list[_Member]) -> dict:
-    """The members' tether documents as one (:func:`dcmtether.tether.combine`)."""
+    """The members' tether documents as one (:func:`dcmtether.dicom.tether.combine`)."""
     folders = [m.source_dir or "." for m in members]
     common = (posixpath.commonpath(folders) or ".") if len(set(folders)) > 1 else folders[0]
     prefixes = [posixpath.relpath(f, common) for f in folders]

@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dcmtether import __version__
-from dcmtether.errors import DcmtetherError
-from dcmtether.scanning import ScanResult
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.dicom.scanning import ScanResult
 
 MANIFEST_NAME = "manifest.sqlite"
 SCHEMA_VERSION = 6
