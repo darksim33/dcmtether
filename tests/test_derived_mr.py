@@ -516,6 +516,23 @@ def test_itk_reads_derived_images_of_enhanced_4d_source(tmp_path, n_files):
     np.testing.assert_allclose(itk.get_fdata(), expected.get_fdata(), atol=result.max_error * 1.001)
 
 
+def test_required_values_that_differ_between_volumes_are_kept(tmp_path):
+    series = make_4d(SPECS["axial"], kind="echo")
+    for ds in series.datasets:
+        first = ds.EchoNumbers == 1
+        ds.ScanningSequence = "SE" if first else "GR"
+        ds.SequenceVariant = "NONE" if first else "SP"
+    nifti, _ = _source(tmp_path, series)
+    _float_map(nifti, tmp_path / "map.nii.gz")
+    meta = derived_mr.load_metadata(_metadata(tmp_path, PMAP_META))
+    result = derived_mr.to_derived_mr(nifti, tmp_path / "map.nii.gz", meta, tmp_path / "out")
+    for path in result.paths:
+        ds = pydicom.dcmread(path)
+        # Type 1: must have a value, so the first volume's is used
+        assert (ds.ScanningSequence, ds.SequenceVariant) == ("SE", "NONE")
+        assert ds["EchoTime"].is_empty  # Type 2: still written empty
+
+
 # --- errors ------------------------------------------------------------------------------------
 
 

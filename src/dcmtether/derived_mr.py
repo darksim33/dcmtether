@@ -5,7 +5,9 @@ new deterministic UIDs, ``ImageType DERIVED\\SECONDARY``, a SourceImageSequence 
 equipment and research labeling; private tags, overlays, icons and values that described the
 source pixels are removed. For a 4D source the template is the first volume's image at that
 slice; every volume's image there is referenced, and values that differ between them (echo
-time, b-value, time point, ...) describe one volume only, so they are written empty.
+time, b-value, time point, ...) describe one volume only, so they are written empty (except
+ScanningSequence, SequenceVariant and FrameOfReferenceUID, which need a value: the first
+volume's).
 
 Enhanced (multi-frame) sources have no per-slice header: the template is the multi-frame
 instance's frame at that slice (first volume) flattened into classic attributes. Top-level
@@ -88,6 +90,11 @@ _REMOVED_KEYWORDS = (
     "InstanceCreationTime",
 )
 _OUTPUT_PATTERN = "MR_{:04d}.dcm"
+#: Type 1 in the MR Image IOD, so they cannot be empty: the first volume's value is kept even
+#: if the other volumes differ.
+_KEPT_REQUIRED = frozenset(
+    Tag(keyword) for keyword in ("ScanningSequence", "SequenceVariant", "FrameOfReferenceUID")
+)
 #: Kept from the first volume's image although other volumes may differ within the scan's
 #: tolerances: the derived image lies on the first volume's grid.
 _KEPT_GEOMETRY = frozenset(
@@ -174,12 +181,13 @@ def _map_pixels(path: Path, source):
 
 def _per_volume_tags(template: Dataset, others: list[Dataset]) -> list[BaseTag]:
     """Public elements of ``template`` that another volume's image at its slice lacks or has
-    with another value: they describe one volume, not the map (geometry excepted)."""
+    with another value: they describe one volume, not the map (geometry and required values
+    excepted)."""
     return [
         elem.tag
         for elem in template
         if not elem.tag.is_private
-        and elem.tag not in _KEPT_GEOMETRY
+        and elem.tag not in _KEPT_GEOMETRY | _KEPT_REQUIRED
         and any(elem.tag not in other or other[elem.tag].value != elem.value for other in others)
     ]
 

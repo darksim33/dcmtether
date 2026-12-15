@@ -10,6 +10,7 @@ Views share element objects with the source dataset; treat them as read-only.
 """
 
 from pydicom.dataset import Dataset
+from pydicom.valuerep import DS, format_number_as_ds
 
 SHARED_GROUPS = 0x52009229  # SharedFunctionalGroupsSequence
 PER_FRAME_GROUPS = 0x52009230  # PerFrameFunctionalGroupsSequence
@@ -43,6 +44,18 @@ def _add_group(view: Dataset, group: Dataset) -> None:
                 view.add(elem)
 
 
+def _add_inversion_time(view: Dataset) -> None:
+    """Give the view ``InversionTime`` if only ``InversionTimes`` (MRModifierSequence) is there.
+
+    Only for a single value: with several, none of them is "the" inversion time of the frame.
+    """
+    if view.get("InversionTime") not in (None, ""):
+        return
+    value = view.get("InversionTimes")
+    if isinstance(value, float):  # pydicom: one value is a float, several are a list
+        view.InversionTime = DS(format_number_as_ds(value))
+
+
 def frame_views(ds: Dataset) -> list[Dataset]:
     """One view per frame. Classic instances: ``[ds]``; multi-frame without functional groups:
     the instance itself once per frame (geometry then stays missing)."""
@@ -62,5 +75,6 @@ def frame_views(ds: Dataset) -> list[Dataset]:
             _add_group(view, shared[0])
         if n < len(per_frame):
             _add_group(view, per_frame[n])
+        _add_inversion_time(view)
         views.append(view)
     return views

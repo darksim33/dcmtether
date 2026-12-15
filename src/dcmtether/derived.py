@@ -262,6 +262,17 @@ def _share_frame_geometry(ds: pydicom.Dataset, groups: dict[str, DicomSequence] 
                 del item[keyword]
 
 
+def _position_per_frame(ds: pydicom.Dataset) -> None:
+    """Move a shared plane position (one slice position) of a multi-frame copy to its frames."""
+    shared = ds.SharedFunctionalGroupsSequence[0]
+    if "PlanePositionSequence" not in shared:
+        return
+    for item in ds.PerFrameFunctionalGroupsSequence:
+        if "PlanePositionSequence" not in item:
+            item.PlanePositionSequence = copy.deepcopy(shared.PlanePositionSequence)
+    del shared.PlanePositionSequence
+
+
 def _align_multi_frame(
     primary: pydicom.Dataset, further: list[pydicom.Dataset], layout: _Layout
 ) -> list[hd.PlanePositionSequence] | None:
@@ -269,6 +280,8 @@ def _align_multi_frame(
 
     For 4D sources every frame gets the position of the first volume's frame at its slice.
     """
+    for ds in (primary, *further):
+        _position_per_frame(ds)
     _share_frame_geometry(primary, None)
     if layout.frames is None and not further:  # 3D: one file, every frame a derived frame
         return None
