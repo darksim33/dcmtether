@@ -42,7 +42,7 @@ def self_test() -> list[str]:
         problems.append("sv_ttk missing")
     from pydicom.pixels.decoders.base import get_decoder
 
-    from dcmtether.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES
+    from dcmtether.dicom.scanning import LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES
 
     for uid in sorted(LOSSLESS_COMPRESSED_TRANSFER_SYNTAXES):
         if "pylibjpeg" not in get_decoder(uid).available_plugins:

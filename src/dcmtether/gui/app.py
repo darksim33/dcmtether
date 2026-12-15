@@ -11,11 +11,11 @@ from importlib import resources
 from tkinter import filedialog, messagebox, ttk
 
 from dcmtether import __version__, api, report
-from dcmtether.errors import DcmtetherError
+from dcmtether.convert.merge import parse_ids
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.core.uids import UidError, check_root
 from dcmtether.gui import theme
 from dcmtether.gui.worker import Done, Failed, Lines, Progress, Task, Worker
-from dcmtether.merge import parse_ids
-from dcmtether.uids import UidError, check_root
 
 POLL_MS = 100
 TITLE = "dcmtether"
