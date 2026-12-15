@@ -9,7 +9,7 @@ from pydicom.sequence import Sequence
 from pydicom.valuerep import DS
 from synthetic import SeriesSpec, make_series
 
-from dcmtether import tether
+from dcmtether.dicom import tether
 
 
 def _raw(ds: Dataset) -> Dataset:

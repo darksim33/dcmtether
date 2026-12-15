@@ -2,8 +2,8 @@ import pytest
 from pydicom.dataset import Dataset
 from synthetic import _private_diffusion
 
-from dcmtether.diffusion import GE, PHILIPS, SIEMENS, STANDARD, Diffusion, diffusion_values
-from dcmtether.frames import frame_views
+from dcmtether.dicom.diffusion import GE, PHILIPS, SIEMENS, STANDARD, Diffusion, diffusion_values
+from dcmtether.dicom.frames import frame_views
 
 
 def _mr(**elements) -> Dataset:

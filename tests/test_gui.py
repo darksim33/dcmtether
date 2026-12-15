@@ -16,10 +16,10 @@ from test_pmap import META as PMAP_META
 from test_seg import META as SEG_META
 
 from dcmtether import api, report
-from dcmtether.errors import DcmtetherError
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.derived.seg import SegResult
 from dcmtether.gui import self_test
 from dcmtether.gui.worker import Done, Failed, Lines, Progress, Worker, safe_message
-from dcmtether.seg import SegResult
 
 # The desktop app is the optional `gui` extra: without it, these tests do not apply.
 pytest.importorskip("sv_ttk")

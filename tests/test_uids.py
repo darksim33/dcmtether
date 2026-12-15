@@ -4,9 +4,9 @@ import re
 
 import pytest
 
-from dcmtether import uids
-from dcmtether.errors import DcmtetherError
-from dcmtether.uids import UidError
+from dcmtether.core import uids
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.core.uids import UidError
 
 #: ``derived_uid("2.25.1", "seg", "abc", "series")`` as written by dcmtether before org roots.
 SYNTHETIC_UID = "2.25.331224168137694729126586261043108153502"

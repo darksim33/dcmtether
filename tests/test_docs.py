@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 import dcmtether
-from dcmtether import log, pmap, seg
 from dcmtether.cli import main
+from dcmtether.convert import log
+from dcmtether.derived import pmap, seg
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 README = DOCS.parent / "README.md"

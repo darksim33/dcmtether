@@ -112,7 +112,7 @@ def test_merging_again_does_not_overwrite(tmp_path):
     ],
 )
 def test_dwi_is_read_from_the_sidecar_before_the_name(name, sidecar, expected):
-    from dcmtether.merge import _Member
+    from dcmtether.convert.merge import _Member
 
     member = _Member(
         1, 5, "sub", "ses", None, Path(name), sidecar, None, (2, 2, 2), np.eye(4), Path("t"), "a"
@@ -215,7 +215,7 @@ def test_cli_merge_names_series_by_id_only(tmp_path):
 
 
 def test_merge_is_logged(tmp_path):
-    from dcmtether import log
+    from dcmtether.convert import log
 
     dataset = _dataset(tmp_path, _b_series(0, 5), _b_series(50, 6))
     dt.merge_series(dataset)
@@ -577,7 +577,7 @@ def test_cli_replace_without_tether_fails(tmp_path):
 
 
 def test_replace_is_logged(tmp_path):
-    from dcmtether import log
+    from dcmtether.convert import log
 
     dataset = _dataset(tmp_path, _b_series(0, 5), _b_series(50, 6))
     dt.merge_series(dataset, replace=True)

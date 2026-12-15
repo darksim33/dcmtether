@@ -12,11 +12,11 @@ from synthetic import (
     rotated,
 )
 
-from dcmtether.comparison import Report, compare_series, dicom_files
-from dcmtether.forward import convert_dataset
-from dcmtether.manifest import write_manifest
-from dcmtether.reverse import to_dicom
-from dcmtether.scanning import scan
+from dcmtether.convert.comparison import Report, compare_series, dicom_files
+from dcmtether.convert.forward import convert_dataset
+from dcmtether.convert.manifest import write_manifest
+from dcmtether.convert.reverse import to_dicom
+from dcmtether.dicom.scanning import scan
 
 #: Geometry variants every conversion test runs over.
 SPECS = {

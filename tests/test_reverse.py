@@ -33,13 +33,13 @@ from synthetic import (
     write_series,
 )
 
-from dcmtether import tether
 from dcmtether.cli import main
-from dcmtether.comparison import compare_series, dicom_files
-from dcmtether.forward import convert_dataset
-from dcmtether.manifest import write_manifest
-from dcmtether.reverse import ReverseError, to_dicom
-from dcmtether.scanning import scan
+from dcmtether.convert.comparison import compare_series, dicom_files
+from dcmtether.convert.forward import convert_dataset
+from dcmtether.convert.manifest import write_manifest
+from dcmtether.convert.reverse import ReverseError, to_dicom
+from dcmtether.dicom import tether
+from dcmtether.dicom.scanning import scan
 
 
 def _assert_identical(report) -> None:
