@@ -22,7 +22,7 @@ remain within the 64-character UID limit.
 import re
 import uuid
 
-from dcmtether.errors import DcmtetherError
+from dcmtether.core.errors import DcmtetherError
 
 #: Fixed namespace for every UID dcmtether derives.
 NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/darksim33/dcmtether/derived-uids")
