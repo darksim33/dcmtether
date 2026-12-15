@@ -17,8 +17,8 @@ from pydicom.filewriter import write_data_element
 from pydicom.valuerep import DS, IS, PN_DELIMS, TEXT_VR_DELIMS
 
 from dcmtether import __version__
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.errors import DcmtetherError
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.errors import DcmtetherError
 
 FORMAT_VERSION = 3
 #: v2 documents (no multi-frame ``frames``) are a subset of v3 and still readable.

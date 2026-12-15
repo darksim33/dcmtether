@@ -4,7 +4,7 @@ Classification:
 
 - ``supported``: one regular 3D stack (or a single slice), or a 4D series of such stacks whose
   volumes one attribute tells apart (:data:`VOLUME_KEYS`). Enhanced MR is classified frame by
-  frame: every frame is one image (:mod:`dcmtether.frames`).
+  frame: every frame is one image (:mod:`dcmtether.dicom.frames`).
 - ``split``: several image planes in one series (e.g. localizers), each of them a supported
   stack; converted as one NIfTI per plane (``chunk-<n>``).
 - ``unsupported``: cannot be converted without guessing or resampling (incl. lossy
@@ -43,9 +43,9 @@ from pydicom.uid import (
     RLELossless,
 )
 
-from dcmtether import diffusion, frames
-from dcmtether._quiet import quiet_pydicom
-from dcmtether.progress import Progress, no_progress
+from dcmtether.core._quiet import quiet_pydicom
+from dcmtether.core.progress import Progress, no_progress
+from dcmtether.dicom import diffusion, frames
 
 #: Enhanced MR: one image per frame, geometry from functional groups.
 MULTI_FRAME_SOP_CLASSES = frozenset({EnhancedMRImageStorage})
@@ -253,7 +253,7 @@ def _floats(ds: pydicom.Dataset, keyword: str, n: int) -> tuple[float, ...] | No
 
 
 def _diffusion_fields(view: pydicom.Dataset) -> dict:
-    """Standard diffusion tags, else the vendor's private ones (:mod:`dcmtether.diffusion`)."""
+    """Standard diffusion tags, else the vendor's private ones (see :mod:`.diffusion`)."""
     values = diffusion.diffusion_values(view)
     return {"diffusion_b_value": values.b_value, "diffusion_gradient": values.gradient}
 
