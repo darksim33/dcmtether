@@ -24,19 +24,19 @@ from dcmtether.api import (
     to_pmap,
     to_seg,
 )
-from dcmtether.comparison import Difference, Report
-from dcmtether.derived import DerivedError
-from dcmtether.derived_mr import DerivedMRResult
-from dcmtether.errors import DcmtetherError
-from dcmtether.forward import ConversionError, Outcome
-from dcmtether.manifest import ManifestError
-from dcmtether.merge import MergedGroup, MergeError, MergeResult
-from dcmtether.pmap import PmapResult
-from dcmtether.reverse import ReverseError
-from dcmtether.scanning import Status
-from dcmtether.seg import SegResult
-from dcmtether.tether import TetherError
-from dcmtether.uids import UidError
+from dcmtether.convert.comparison import Difference, Report
+from dcmtether.convert.forward import ConversionError, Outcome
+from dcmtether.convert.manifest import ManifestError
+from dcmtether.convert.merge import MergedGroup, MergeError, MergeResult
+from dcmtether.convert.reverse import ReverseError
+from dcmtether.core.errors import DcmtetherError
+from dcmtether.core.uids import UidError
+from dcmtether.derived.base import DerivedError
+from dcmtether.derived.mr import DerivedMRResult
+from dcmtether.derived.pmap import PmapResult
+from dcmtether.derived.seg import SegResult
+from dcmtether.dicom.scanning import Status
+from dcmtether.dicom.tether import TetherError
 
 __all__ = [
     "ConversionError",

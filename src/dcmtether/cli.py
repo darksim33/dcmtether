@@ -2,7 +2,7 @@
 
 Output and logs never name patients, UIDs or paths: series are referred to by manifest id.
 Commands that work on a dataset append structured records to ``DATASET/logs/dcmtether_<time>.jsonl``
-(:mod:`dcmtether.log`). The wording of the output lives in :mod:`dcmtether.report`.
+(:mod:`dcmtether.convert.log`). The wording of the output lives in :mod:`dcmtether.report`.
 """
 
 import sys
@@ -15,9 +15,9 @@ from tqdm import tqdm
 
 from dcmtether import __version__, api, report
 from dcmtether.api import ScanSummary
-from dcmtether.errors import DcmtetherError
-from dcmtether.manifest import ManifestUpdate
-from dcmtether.merge import MergeError, parse_ids
+from dcmtether.convert.manifest import ManifestUpdate
+from dcmtether.convert.merge import MergeError, parse_ids
+from dcmtether.core.errors import DcmtetherError
 
 _existing_dir = click.Path(exists=True, file_okay=False, path_type=Path)
 _existing_file = click.Path(exists=True, dir_okay=False, path_type=Path)

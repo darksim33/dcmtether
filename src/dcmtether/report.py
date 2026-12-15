@@ -6,13 +6,13 @@ Lines never name patients, UIDs or paths: series are referred to by manifest id.
 from collections import Counter
 
 from dcmtether.api import ConversionResult, DcmResult, ScanSummary
-from dcmtether.comparison import Report
-from dcmtether.derived_mr import DerivedMRResult
-from dcmtether.manifest import ManifestUpdate
-from dcmtether.merge import MergeResult
-from dcmtether.pmap import PmapResult
-from dcmtether.scanning import Status, plural
-from dcmtether.seg import SegResult
+from dcmtether.convert.comparison import Report
+from dcmtether.convert.manifest import ManifestUpdate
+from dcmtether.convert.merge import MergeResult
+from dcmtether.derived.mr import DerivedMRResult
+from dcmtether.derived.pmap import PmapResult
+from dcmtether.derived.seg import SegResult
+from dcmtether.dicom.scanning import Status, plural
 
 
 def scan_lines(
