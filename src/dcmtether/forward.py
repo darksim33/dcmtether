@@ -693,8 +693,7 @@ def sidecar(
             if key in out or key in per_volume:
                 continue  # an earlier keyword already filled it
             _place(out, per_volume, key, [_sidecar_value(ds, keyword, scale) for ds in volumes])
-        if "T2PrepDuration" not in per_volume:
-            _place(out, per_volume, "T2PrepDuration", [_t2_prep_duration(ds) for ds in volumes])
+        _place(out, per_volume, "T2PrepDuration", [_t2_prep_duration(ds) for ds in volumes])
     direction = "InPlanePhaseEncodingDirection"
     if direction in out:
         axis = phase_encoding_axis(out[direction], ornt)
@@ -837,8 +836,9 @@ Philips; named in `DcmTether.DiffusionSource`). GE/Philips gradients are not in 
 coordinates and are listed unconverted as `DiffusionGradientVendor`. They are always under
 `PerVolume`, also for a series with a single volume (e.g. one series per b-value). A b-matrix
 (standard enhanced-MR elements or Siemens' private tag) is listed as `DiffusionBMatrix`.
-The T2 preparation times of Siemens MyoMaps T2 mapping (stored only in ImageComments) are
-listed as `T2PrepDuration`, in seconds.
+
+The T2 preparation time of Siemens MyoMaps T2 mapping (stored only as text in ImageComments)
+is listed as `T2PrepDuration`, in seconds.
 
 `InPlanePhaseEncodingDirection` (`ROW`/`COL`) is also given as `PhaseEncodingAxis`, the NIfTI
 voxel axis (`i`/`j`/`k`) it runs along. DICOM does not record the polarity, so there is no
