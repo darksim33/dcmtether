@@ -174,7 +174,7 @@ def split_shared(items: Sequence[dict]) -> tuple[dict, list[dict]]:
     return shared, rest
 
 
-def _split_with_strings(
+def split_with_strings(
     items: Sequence[dict], strings: Sequence[Strings]
 ) -> tuple[dict, Strings, list[dict], list[Strings]]:
     """:func:`split_shared`, where an element's DS/IS strings count as part of its value."""
@@ -246,7 +246,7 @@ def build(
     """
     first = datasets[0]
     meta_shared, meta_rest = split_shared([_to_json(ds.file_meta) for ds in datasets])
-    shared, shared_strings, rest, rest_strings = _split_with_strings(
+    shared, shared_strings, rest, rest_strings = split_with_strings(
         [_to_json(ds) for ds in datasets], strings
     )
     return {
@@ -326,7 +326,7 @@ def combine(documents: Sequence[dict], prefixes: Sequence[str]) -> dict:
         offset += shape[3] if len(shape) > 3 else 1
 
     meta_shared, meta_rest = split_shared(metas)
-    shared, shared_strings, rest, rest_strings = _split_with_strings(elements, strings)
+    shared, shared_strings, rest, rest_strings = split_with_strings(elements, strings)
     for entry, meta, elems, st in zip(instances, meta_rest, rest, rest_strings, strict=True):
         trailing = entry.pop("pixel_data_trailing", None)
         entry.update(file_meta=meta, elements=elems, original_strings=st)
