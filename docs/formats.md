@@ -171,18 +171,20 @@ a volume has none, absent if no volume has one). It comes from `DiffusionBValueX
 store none. Values are as stored, not rotated. Only diffusion series (suffix `dwi` or a
 diffusion map) get them: Philips writes a zero b-value into other images too.
 
-## Manifest (`manifest.sqlite`, schema 6)
+## Manifest (`manifest.sqlite`, schema 7)
 
 | Table | Content |
 |---|---|
-| `meta` | schema/tool version, source root, scan time, `file_names` (`short`/`bids`) and `subject_names` (`brief`/`full`), both set on the first conversion |
+| `meta` | schema/tool version, source root, scan time, `anon_key` (secret for the UIDs of anonymized exports, created by the first `anonymize`), `file_names` (`short`/`bids`) and `subject_names` (`brief`/`full`), both set on the first conversion |
 | `series` | one row per SeriesInstanceUID: id, status (`supported`/`split`/`unsupported`), reasons, equipment, geometry summary, conversion status and error, and the names it was converted under (subject and session labels, file stem, `_XX` counter, PatientID, subject label before clash numbering), `merged_into` (`merge --replace`: the series whose output holds this one's volumes) |
 | `instances` | one row per file (path relative to the source root) |
 | `outputs` | one row per NIfTI: series id, chunk, NIfTI/tether/sidecar paths, number of volumes |
 | `skipped_files` | files that are not DICOM images, with the reason |
+| `anon_subjects` | `anonymize`: per dataset subject label its pseudonym (`sub-001`, …) and date offset in days |
+| `anon_sessions` | `anonymize`: per dataset subject and session label the session pseudonym (`ses-01`, …) |
 
 Older manifests are upgraded in place when opened; one with converted series (all named the
-BIDS way then) gets `file_names` `bids`, so its new series are named like the old ones. The manifest holds UIDs, PatientIDs and source paths: it is as sensitive as the DICOM headers.
+BIDS way then) gets `file_names` `bids`, so its new series are named like the old ones. The manifest holds UIDs, PatientIDs and source paths, and the pseudonyms and UID key that link an anonymized export back to the dataset: it is as sensitive as the DICOM headers, and `anonymize` never copies it.
 
 ## Log
 
