@@ -37,11 +37,9 @@ What works today is described in [supported inputs](supported-inputs.md).
 - **Dataset-wide `to-dcm`**: rebuild every converted series into `OUTPUT/<series id>/`,
   optionally followed by `compare`.
 - **BIDS exporter** for subsets that need strict BIDS compliance.
-- **Anonymized export**: a de-identified copy of a dataset that can be shared. Pseudonymous
-  `sub-` / `ses-` labels (the mapping stays local), DICOM PS3.15 Annex E Basic Profile applied
-  to tethers, sidecars and derivatives, consistent UID remapping and date shifting per
-  subject, no manifest or source paths. The original dataset stays untouched; an anonymized
-  export can by definition not be rebuilt into the original DICOM.
+- **More of the anonymized export** (`anonymize` exists since #19): derivatives under
+  `derivatives/` (SEG, Parametric Map, derived MR, with their references remapped like the
+  series'), defacing of head MRI, and a check for burned-in text.
 
 ## Packaging
 

@@ -29,10 +29,13 @@ dcmtether/
 | | `orientation` | DICOM and NIfTI orientation math |
 | | `tether` | `*.tether.json`: the DICOM elements NIfTI cannot hold |
 | | `naming` | File and folder names |
+| | `deid_profile` | De-identification rules: Annex E actions and the retain options |
+| | `deid_table` | DICOM PS3.15 Annex E Table E.1-1 as data |
 | `convert` | `forward` | DICOM to NIfTI (`to-nii`) |
 | | `reverse` | NIfTI to DICOM (`to-dcm`) |
 | | `manifest` | The SQLite manifest of a dataset |
 | | `merge` | Merging NIfTIs of a series |
+| | `anonymize` | De-identified copy of a dataset (`anonymize`) |
 | | `comparison` | `compare`: element-wise DICOM comparison |
 | | `log` | Per-dataset log with a fixed field allowlist |
 | `derived` | `base` | Shared code for SEG, parametric map and derived MR |
