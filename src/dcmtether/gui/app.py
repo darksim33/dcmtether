@@ -68,6 +68,8 @@ class App:
         self.derivative = tk.StringVar(value="seg")
         self.uid_mode = tk.StringVar(value="synthetic")
         self.placement = tk.StringVar(value="merged")
+        self.keep_device = tk.BooleanVar(value=False)
+        self.keep_descriptions = tk.BooleanVar(value=False)
         self.show_log = tk.BooleanVar(value=False)  # not stored: the app keeps no settings
         self.dark_mode = tk.BooleanVar(value=theme.current() == "dark")  # follows the system
         self._buttons: list[ttk.Button] = []
@@ -85,6 +87,7 @@ class App:
         self.tabs = tabs
         self._convert_tab(tabs)
         self._merge_tab(tabs)
+        self._anonymize_tab(tabs)
         self._rebuild_tab(tabs)
         self._compare_tab(tabs)
         self._derivatives_tab(tabs)
@@ -223,6 +226,30 @@ class App:
             )
         self._run_button(frame, 5, "Merge", self.merge)
 
+    def _anonymize_tab(self, tabs: ttk.Notebook) -> None:
+        frame = self._tab(
+            tabs,
+            "Anonymize",
+            "Dataset → de-identified copy for sharing (DICOM PS3.15 Annex E). Check it before "
+            "sharing: burned-in text and faces are not removed.",
+        )
+        self._path_row(frame, 1, "anon_dataset", "Dataset folder", _DIRECTORY)
+        self._path_row(frame, 2, "anon_output", "Output folder", _DIRECTORY)
+        ttk.Label(
+            frame, text="A new or empty folder, outside the dataset.", style="Hint.TLabel"
+        ).grid(row=3, column=1, sticky="w", padx=4)
+        ttk.Checkbutton(
+            frame,
+            text="Keep device identity (station name, serial numbers)",
+            variable=self.keep_device,
+        ).grid(row=4, column=1, sticky="w", padx=4)
+        ttk.Checkbutton(
+            frame,
+            text="Keep study, series and protocol descriptions",
+            variable=self.keep_descriptions,
+        ).grid(row=5, column=1, sticky="w", padx=4)
+        self._run_button(frame, 6, "Anonymize", self.anonymize)
+
     def _rebuild_tab(self, tabs: ttk.Notebook) -> None:
         frame = self._tab(tabs, "Rebuild", "Converted NIfTI → the original DICOM files.")
         self._path_row(frame, 1, "rebuild_nifti", "NIfTI file", _NIFTI)
@@ -340,6 +367,24 @@ class App:
             return report.merge_lines(result), report.merge_ok(result, ids is not None)
 
         self._start("Merge", task)
+
+    def anonymize(self) -> None:
+        if self._missing("anon_dataset", "anon_output"):
+            return
+        dataset, output = self.value("anon_dataset"), self.value("anon_output")
+        keep_device, keep_descriptions = self.keep_device.get(), self.keep_descriptions.get()
+
+        def task(progress, show) -> tuple[list[str], bool]:
+            result = api.anonymize(
+                dataset,
+                output,
+                keep_device=keep_device,
+                keep_descriptions=keep_descriptions,
+                progress=progress,
+            )
+            return report.anonymize_lines(result), report.anonymize_ok(result)
+
+        self._start("Anonymize", task)
 
     def rebuild(self) -> None:
         compare = self.compare_after.get()
