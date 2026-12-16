@@ -425,7 +425,10 @@ class NotExported:
 class AnonymizeResult:
     output: Path
     exported: tuple[Exported, ...]
+    #: Converted outputs that could not be exported (a problem: ``ok`` is false).
     not_exported: tuple[NotExported, ...]
+    #: Series without output (not converted, or conversion failed): nothing to export.
+    not_converted: tuple[int, ...]
     n_subjects: int
     n_sessions: int
     #: Files of the dataset that are not exported (manifest, logs, README, unknown files).
@@ -622,6 +625,7 @@ def anonymize(
 
         exported: list[Exported] = []
         not_exported: list[NotExported] = []
+        not_converted: list[int] = []
         exported_files: set[Path] = set()
         used: set[str] = set()
         jobs = []
@@ -629,8 +633,7 @@ def anonymize(
             if s.merged_into is not None:
                 continue  # exported with the series that holds its volumes
             if s.status != "converted" or not s.outputs:
-                reason = "conversion failed" if s.status == "failed" else "not converted"
-                not_exported.append(NotExported((s.id,), reason))
+                not_converted.append(s.id)
                 continue
             ids = (s.id, *members.get(s.id, []))
             subjects = {by_id[i].subject for i in ids if i in by_id}
@@ -676,6 +679,7 @@ def anonymize(
         output=output,
         exported=tuple(exported),
         not_exported=tuple(sorted(not_exported, key=lambda n: n.series_ids)),
+        not_converted=tuple(not_converted),
         n_subjects=len(labels),
         n_sessions=len(sessions),
         n_files_skipped=n_dataset_files - len(exported_files),
