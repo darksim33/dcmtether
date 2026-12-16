@@ -242,9 +242,49 @@ elements are left out. SourceImageSequence references the multi-frame instance w
 number of every volume at that slice. Every frame must lie on its slice of the source NIfTI
 grid, else nothing is written.
 
+## Sharing
+
+### `anonymize DATASET OUTPUT [--keep-device] [--keep-descriptions]`
+
+Writes a de-identified copy of the dataset into OUTPUT (a new or empty folder, not inside
+DATASET). The dataset itself is not changed, except that its manifest records the pseudonyms
+(below). Profile: DICOM PS3.15 Annex E, Basic Application Level Confidentiality Profile with
+the Retain Longitudinal Temporal Information with Modified Dates option:
+
+- only the converted series are exported, as NIfTI, sidecar and `*.tether.json`; the manifest,
+  logs, README, `derivatives/` and any other file are not copied (the result counts them);
+- subjects and sessions get pseudonyms, `sub-001`, `sub-002`, … and `ses-01`, `ses-02`, … per
+  subject (in order of first export; an older study exported later gets the next number), and
+  files are named `sub-001/ses-01/anat/sub-001_ses-01_ser-05_T1w.*` (`dwi/` for diffusion);
+- headers (`*.tether.json`): elements of Annex E Table E.1-1 are removed, emptied or replaced
+  by a dummy (`ANONYMIZED`); PatientName and PatientID become the subject pseudonym,
+  PatientBirthDate and all private elements are removed; every instance UID becomes a new
+  `2.25.` UID (the same in every export, references included; SOP class and transfer syntax
+  UIDs stay); every date moves back by a random offset per subject (30 to 3650 days, the same
+  for all studies of a subject, so intervals stay), times stay; PatientIdentityRemoved,
+  DeidentificationMethod(CodeSequence) and LongitudinalTemporalInformationModified are added;
+- sidecars keep acquisition values only; NIfTI files keep their voxels, with header text
+  fields cleared.
+
+`--keep-device` keeps device identifiers (StationName, DeviceSerialNumber, DeviceUID, …;
+Retain Device Identity option). `--keep-descriptions` keeps StudyDescription,
+SeriesDescription, ProtocolName and a few other descriptions, in headers, sidecars and the
+`acq-` part of file names; comments are always removed.
+
+The exported `*.tether.json` still rebuild DICOM with `to-dcm`, with the pseudonymous values:
+"lossless" then means against the export, not the source DICOM. The pseudonyms, date offsets
+and the secret for the new UIDs are stored in the manifest (`anon_subjects`, `anon_sessions`,
+`anon_key`), so later exports of the dataset agree; whoever has the dataset can link an export
+back to it. A merged file that holds series of several subjects is not exported (exit code 1).
+
+> [!WARNING]
+> De-identification of the headers is not a guarantee of anonymity. Text burned into the
+> images and faces in head MRI (no defacing) are not removed. Check the export yourself before
+> sharing it, and follow the rules of your institution.
+
 ## Logs
 
-Commands that work on a dataset (`run`, `scan`, `to-nii`, and `to-dcm`/`to-seg`/`to-pmap`/
+Commands that work on a dataset (`run`, `scan`, `to-nii`, `merge`, `anonymize`, and `to-dcm`/`to-seg`/`to-pmap`/
 `to-mr` on a dataset NIfTI) write JSON lines to `DATASET/logs/dcmtether_<time>.jsonl` (a new
 file per `run`, `scan` and `to-nii`; the other commands append to the newest): time,
 version, command, event, manifest series id, safe reasons and counts — never element values,
@@ -255,4 +295,4 @@ names, UIDs or paths. See [formats](formats.md#log).
 The dataset identifies patients: folder and file names contain the subject label (from
 PatientName) and the study date, and `manifest.sqlite`/`*.tether.json` hold full DICOM
 headers. Treat it like the source DICOM. Console output and logs are designed to be safe to
-share (ids, keywords and counts only).
+share (ids, keywords and counts only). To share the data itself, see [`anonymize`](#sharing).
