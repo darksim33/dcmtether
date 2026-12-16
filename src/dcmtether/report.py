@@ -6,6 +6,7 @@ Lines never name patients, UIDs or paths: series are referred to by manifest id.
 from collections import Counter
 
 from dcmtether.api import ConversionResult, DcmResult, ScanSummary
+from dcmtether.convert.anonymize import AnonymizeResult
 from dcmtether.convert.comparison import Report
 from dcmtether.convert.manifest import ManifestUpdate
 from dcmtether.convert.merge import MergeResult
@@ -159,3 +160,31 @@ def merge_lines(result: MergeResult) -> list[str]:
 def merge_ok(result: MergeResult, ids_given: bool) -> bool:
     """False if a named group was not merged, or a group was not replaced."""
     return not ((ids_given and result.skipped) or any(g.not_replaced for g in result.groups))
+
+
+def anonymize_lines(result: AnonymizeResult) -> list[str]:
+    n = len(result.exported)
+    lines = [
+        f"Exported {plural(n, 'file set')} for {plural(result.n_subjects, 'subject')} "
+        f"({plural(result.n_sessions, 'session')})."
+    ]
+    for item in result.not_exported:
+        listed = ", ".join(f"#{i}" for i in item.series_ids)
+        lines.append(f"Not exported: series {listed}: {item.reason}.")
+    if result.not_converted:
+        listed = ", ".join(f"#{i}" for i in result.not_converted)
+        lines.append(f"Not converted, so not exported: series {listed}.")
+    if result.n_files_skipped:
+        lines.append(
+            f"Not copied: {plural(result.n_files_skipped, 'other file')} of the dataset "
+            "(manifest, logs, README, derivatives, ...)."
+        )
+    lines.append(
+        "Check the export before sharing: burned-in text and faces in the images are not removed."
+    )
+    return lines
+
+
+def anonymize_ok(result: AnonymizeResult) -> bool:
+    """False if a converted output could not be exported."""
+    return result.ok

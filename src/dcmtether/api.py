@@ -13,7 +13,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dcmtether.convert import anonymize as anon
 from dcmtether.convert import merge, reverse
+from dcmtether.convert.anonymize import AnonymizeResult
 from dcmtether.convert.comparison import Report, compare_series, dicom_files
 from dcmtether.convert.forward import Outcome, convert_dataset
 from dcmtether.convert.log import DatasetLog, find_dataset, logged
@@ -367,6 +369,42 @@ def merge_series(
                     )
             else:
                 logger.event("not_merged", series_ids=list(group.series_ids), reason=group.skipped)
+        return result
+
+
+def anonymize(
+    dataset: StrPath,
+    output: StrPath,
+    *,
+    keep_device: bool = False,
+    keep_descriptions: bool = False,
+    log: bool = True,
+    progress: Progress | None = None,
+) -> AnonymizeResult:
+    """Write a de-identified copy of ``dataset`` into ``output`` (new or empty folder).
+
+    DICOM PS3.15 Annex E Basic profile with dates moved back per subject; ``keep_device`` and
+    ``keep_descriptions`` keep device identifiers and study/series/protocol descriptions. Only
+    the converted outputs are exported, under pseudonyms (``sub-001/ses-01``) that the manifest
+    keeps for later exports; the dataset is otherwise not changed. Burned-in text and faces in
+    the images are not removed.
+    """
+    dataset = _existing_dir(dataset, "DATASET")
+    if not manifest_path(dataset).exists():
+        raise ManifestError("no manifest in DATASET (run 'dcmtether scan' first)")
+    with logged(dataset if log else None, "anonymize") as logger:
+        result = anon.anonymize(
+            dataset,
+            Path(output),
+            keep_device=keep_device,
+            keep_descriptions=keep_descriptions,
+            progress=progress or no_progress,
+        )
+        for item in result.exported:
+            logger.event("anonymized", series_ids=list(item.series_ids))
+        for item in result.not_exported:
+            logger.event("not_anonymized", series_ids=list(item.series_ids), reason=item.reason)
+        logger.end_fields = {"outputs": len(result.exported), "n_skipped": result.n_files_skipped}
         return result
 
 
