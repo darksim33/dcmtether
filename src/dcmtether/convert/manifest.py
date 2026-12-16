@@ -17,7 +17,7 @@ from dcmtether.core.errors import DcmtetherError
 from dcmtether.dicom.scanning import ScanResult
 
 MANIFEST_NAME = "manifest.sqlite"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Version 1; newer versions are reached via _UPGRADES only, so new
 # manifests and upgraded old ones always end up identical.
@@ -110,6 +110,23 @@ INSERT INTO meta (key, value)
     SELECT 'file_names', 'bids'
     WHERE EXISTS (SELECT 1 FROM series WHERE conversion_status = 'converted')
       AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'file_names');
+""",
+    # 6 → 7: pseudonyms of anonymized exports, so every export of the dataset uses the same
+    # labels, date offsets and UIDs. The UID key is meta.anon_key (hex), created on first use.
+    # IF NOT EXISTS: applying it again (e.g. to a manifest whose version was lowered) is harmless.
+    7: """
+CREATE TABLE IF NOT EXISTS anon_subjects (
+    subject          TEXT PRIMARY KEY,      -- dataset subject label
+    label            TEXT NOT NULL UNIQUE,  -- pseudonym: sub-001, sub-002, ...
+    date_offset_days INTEGER NOT NULL       -- days every date of the subject is moved back
+);
+CREATE TABLE IF NOT EXISTS anon_sessions (
+    subject TEXT NOT NULL REFERENCES anon_subjects (subject),
+    session TEXT NOT NULL,                  -- dataset session label
+    label   TEXT NOT NULL,                  -- pseudonym: ses-01, ses-02, ...
+    PRIMARY KEY (subject, session),
+    UNIQUE (subject, label)
+);
 """,
 }
 
@@ -286,6 +303,72 @@ def record_failed(db: sqlite3.Connection, series_id: int, error: str) -> None:
         )
         if updated.rowcount:
             db.execute("DELETE FROM outputs WHERE series_id = ?", (series_id,))
+
+
+#: ``meta.anon_key``: secret for the UIDs of anonymized exports, stored as hex.
+ANON_KEY = "anon_key"
+
+
+@dataclass(frozen=True)
+class AnonSubject:
+    #: Pseudonym (``sub-001``).
+    label: str
+    #: Days every date of the subject is moved back.
+    date_offset_days: int
+
+
+@dataclass
+class AnonMapping:
+    """Pseudonyms of anonymized exports.
+
+    Together with the dataset they re-identify an export, so they are never printed or logged.
+    """
+
+    #: Secret for new UIDs; ``None`` until the first export.
+    key: bytes | None = None
+    #: Dataset subject label → pseudonym and date offset.
+    subjects: dict[str, AnonSubject] = field(default_factory=dict)
+    #: (dataset subject label, dataset session label) → session pseudonym (``ses-01``).
+    sessions: dict[tuple[str, str], str] = field(default_factory=dict)
+
+
+def anon_mapping(db: sqlite3.Connection) -> AnonMapping:
+    """The stored pseudonyms (empty before the first export)."""
+    row = db.execute("SELECT value FROM meta WHERE key = ?", (ANON_KEY,)).fetchone()
+    subjects = {
+        r[0]: AnonSubject(r[1], r[2])
+        for r in db.execute("SELECT subject, label, date_offset_days FROM anon_subjects")
+    }
+    sessions = {
+        (r[0], r[1]): r[2] for r in db.execute("SELECT subject, session, label FROM anon_sessions")
+    }
+    return AnonMapping(bytes.fromhex(row[0]) if row else None, subjects, sessions)
+
+
+def add_anon_mapping(db: sqlite3.Connection, new: AnonMapping) -> None:
+    """Store new pseudonyms in one transaction; existing ones are never changed.
+
+    Args:
+        db: The open manifest.
+        new: Only the entries that are not stored yet; ``key`` only if none is stored.
+
+    Raises:
+        ManifestError: An entry is stored already (a second key, subject, session or label).
+    """
+    try:
+        with db:
+            if new.key is not None:
+                db.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (ANON_KEY, new.key.hex()))
+            db.executemany(
+                "INSERT INTO anon_subjects (subject, label, date_offset_days) VALUES (?, ?, ?)",
+                [(s, a.label, a.date_offset_days) for s, a in new.subjects.items()],
+            )
+            db.executemany(
+                "INSERT INTO anon_sessions (subject, session, label) VALUES (?, ?, ?)",
+                [(s, ses, label) for (s, ses), label in new.sessions.items()],
+            )
+    except sqlite3.IntegrityError as exc:
+        raise ManifestError("pseudonyms of an earlier export cannot be replaced") from exc
 
 
 def _relative(path: Path, root: Path) -> str:
