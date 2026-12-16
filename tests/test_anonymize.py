@@ -14,12 +14,14 @@ from pathlib import Path
 import nibabel as nib
 import pydicom
 import pytest
+from click.testing import CliRunner
 from pydicom.dataset import Dataset
 from pydicom.sequence import Sequence
 from pydicom.uid import MRImageStorage, UID_dictionary
 from synthetic import SeriesSpec, make_series, write_series
 
-from dcmtether import api
+from dcmtether import api, report
+from dcmtether.cli import main
 from dcmtether.convert import anonymize as anon
 from dcmtether.convert import manifest
 from dcmtether.convert.forward import _SIDECAR_KEYWORDS
@@ -432,3 +434,88 @@ class TestHelpers:
         uid = anon.new_uid(key, "2.25.1")
         assert uid == anon.new_uid(key, "2.25.1") != anon.new_uid(bytes([1] * 32), "2.25.1")
         assert uid.startswith("2.25.") and len(uid) <= 64
+
+
+# --- entry layer -------------------------------------------------------------------------------
+
+
+def test_api_logs_ids_and_counts_only(fresh_dataset, source, tmp_path):
+    """``api.anonymize`` logs one record per exported file set, by series id, and no values."""
+    result = api.anonymize(fresh_dataset, tmp_path / "export")
+    assert result.ok
+    records = [
+        json.loads(line)
+        for path in (fresh_dataset / "logs").glob("*.jsonl")
+        for line in path.read_text().splitlines()
+    ]
+    mine = [r for r in records if r["command"] == "anonymize"]
+    assert [r["event"] for r in mine] == ["start", "anonymized", "anonymized", "anonymized", "end"]
+    assert mine[-1]["outputs"] == 3
+    assert mine[-1]["n_skipped"] == result.n_files_skipped
+    text = "".join(path.read_text() for path in (fresh_dataset / "logs").glob("*.jsonl"))
+    assert [w for w, v in _planted(source).items() if v in text] == []
+
+
+def test_cli_exports_and_reports(fresh_dataset, tmp_path):
+    """``dcmtether anonymize`` writes the export and prints counts, no paths."""
+    result = CliRunner().invoke(main, ["anonymize", str(fresh_dataset), str(tmp_path / "export")])
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[0] == "Exported 3 file sets for 2 subjects (3 sessions)."
+    assert "burned-in text" in result.output
+    assert str(tmp_path) not in result.output
+    assert len(list((tmp_path / "export").rglob("*.nii.gz"))) == 3
+
+
+def test_cli_exit_code_when_not_exported(fresh_dataset, tmp_path):
+    """Exit code 1 if a converted series cannot be exported."""
+    with sqlite3.connect(fresh_dataset / manifest.MANIFEST_NAME) as db:
+        db.execute("UPDATE series SET merged_into = 1 WHERE id = 3")
+        db.execute("DELETE FROM outputs WHERE series_id = 3")
+    result = CliRunner().invoke(main, ["anonymize", str(fresh_dataset), str(tmp_path / "export")])
+    assert result.exit_code == 1
+    assert "Not exported: series #1, #3: merged file spans several subjects." in result.output
+
+
+def test_cli_refuses_non_empty_output(fresh_dataset, tmp_path):
+    """A refusal is an error message, not a traceback."""
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "x").write_text("x")
+    result = CliRunner().invoke(main, ["anonymize", str(fresh_dataset), str(tmp_path / "out")])
+    assert result.exit_code == 1
+    assert "Error: OUTPUT exists and is not an empty folder" in result.output
+
+
+def test_cli_passes_options(fresh_dataset, tmp_path, monkeypatch):
+    """Both flags reach the export."""
+    seen = {}
+
+    def fake(dataset, output, **options):
+        seen.update(options)
+        return anon.AnonymizeResult(Path(output), (), (), (), 0, 0, 0)
+
+    monkeypatch.setattr(anon, "anonymize", fake)
+    args = ["anonymize", str(fresh_dataset), str(tmp_path / "o"), "--keep-device"]
+    result = CliRunner().invoke(main, [*args, "--keep-descriptions"])
+    assert result.exit_code == 0, result.output
+    assert seen["keep_device"] and seen["keep_descriptions"]
+
+
+def test_report_lines():
+    """Counts, problems by series id, not converted series, skipped files and the warning."""
+    result = anon.AnonymizeResult(
+        output=Path("x"),
+        exported=(anon.Exported((1,), 1, "a"),),
+        not_exported=(anon.NotExported((4, 5), "merged file spans several subjects"),),
+        not_converted=(2, 3),
+        n_subjects=1,
+        n_sessions=1,
+        n_files_skipped=4,
+    )
+    assert report.anonymize_lines(result) == [
+        "Exported 1 file set for 1 subject (1 session).",
+        "Not exported: series #4, #5: merged file spans several subjects.",
+        "Not converted, so not exported: series #2, #3.",
+        "Not copied: 4 other files of the dataset (manifest, logs, README, derivatives, ...).",
+        "Check the export before sharing: burned-in text and faces in the images are not removed.",
+    ]
+    assert not report.anonymize_ok(result)
