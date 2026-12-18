@@ -451,6 +451,34 @@ def test_anonymize_passes_the_options(app, tmp_path, monkeypatch):
     _press(app, app.anonymize)
     assert seen["keep_device"] and seen["keep_descriptions"]
     assert seen["progress"] is not None
+    assert (seen["subject_label"], seen["session_label"], seen["pseudonyms"]) == (None,) * 3
+
+
+def test_anonymize_passes_the_pseudonyms(app, tmp_path, monkeypatch):
+    """Filled pseudonym fields are passed stripped; empty ones as None."""
+    seen = {}
+
+    def fake(dataset, output, **options):
+        seen.update(options)
+        return AnonymizeResult(Path(output), (), (), (), 0, 0, 0)
+
+    monkeypatch.setattr(api, "anonymize", fake)
+    app.fields["anon_dataset"].set(str(tmp_path))
+    app.fields["anon_output"].set(str(tmp_path / "o"))
+    app.fields["anon_subject"].set(" STUDY042 ")
+    app.fields["anon_pseudonyms"].set(str(tmp_path / "p.csv"))
+    _press(app, app.anonymize)
+    assert seen["subject_label"] == "STUDY042" and seen["session_label"] is None
+    assert seen["pseudonyms"] == str(tmp_path / "p.csv")
+
+
+def test_anonymize_pseudonym_refusal_is_shown(app, tmp_path):
+    app.fields["anon_dataset"].set(str(_converted(tmp_path)))
+    app.fields["anon_output"].set(str(tmp_path / "export"))
+    app.fields["anon_subject"].set("STUDY_042")
+    text = _press(app, app.anonymize)
+    assert app.status.get() == "Failed." and "letters and digits only" in text
+    assert not (tmp_path / "export").exists()
 
 
 def test_merge_finds_the_groups(app, tmp_path):

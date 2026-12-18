@@ -23,8 +23,10 @@ NOTICE = "Research use only — not for clinical or diagnostic use."
 
 #: Browse dialogs by kind of path field.
 _DIRECTORY, _FILE, _NIFTI, _JSON, _SAVE_DCM = "directory", "file", "nifti", "json", "save-dcm"
+_CSV = "csv"
 _FILETYPES = {
     _NIFTI: [("NIfTI", "*.nii.gz *.nii"), ("All files", "*.*")],
+    _CSV: [("CSV", "*.csv"), ("All files", "*.*")],
     _JSON: [("JSON template", "*.json"), ("All files", "*.*")],
     _SAVE_DCM: [("DICOM", "*.dcm"), ("All files", "*.*")],
 }
@@ -248,7 +250,31 @@ class App:
             text="Keep study, series and protocol descriptions",
             variable=self.keep_descriptions,
         ).grid(row=5, column=1, sticky="w", padx=4)
-        self._run_button(frame, 6, "Anonymize", self.anonymize)
+        ttk.Label(
+            frame,
+            text="Optional, only on a dataset that was never anonymized: choose the pseudonyms "
+            "(e.g. the study's IDs) instead of sub-001 / ses-01.",
+            style="Hint.TLabel",
+        ).grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 2))
+        for row, key, label in (
+            (7, "anon_subject", "Subject pseudonym"),
+            (8, "anon_session", "Session pseudonym"),
+        ):
+            var = self.fields.setdefault(key, tk.StringVar())
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Entry(frame, textvariable=var, width=20).grid(row=row, column=1, sticky="w", padx=4)
+        ttk.Label(
+            frame,
+            text="For a dataset with one subject (one session); letters and digits only.",
+            style="Hint.TLabel",
+        ).grid(row=9, column=1, sticky="w", padx=4)
+        self._path_row(frame, 10, "anon_pseudonyms", "Pseudonym file", _CSV)
+        ttk.Label(
+            frame,
+            text="Or a CSV file: patient_id,subject[,session_date,session] (several subjects).",
+            style="Hint.TLabel",
+        ).grid(row=11, column=1, sticky="w", padx=4)
+        self._run_button(frame, 12, "Anonymize", self.anonymize)
 
     def _rebuild_tab(self, tabs: ttk.Notebook) -> None:
         frame = self._tab(tabs, "Rebuild", "Converted NIfTI → the original DICOM files.")
@@ -373,6 +399,9 @@ class App:
             return
         dataset, output = self.value("anon_dataset"), self.value("anon_output")
         keep_device, keep_descriptions = self.keep_device.get(), self.keep_descriptions.get()
+        subject_label = self.value("anon_subject") or None
+        session_label = self.value("anon_session") or None
+        pseudonyms = self.value("anon_pseudonyms") or None
 
         def task(progress, show) -> tuple[list[str], bool]:
             result = api.anonymize(
@@ -380,6 +409,9 @@ class App:
                 output,
                 keep_device=keep_device,
                 keep_descriptions=keep_descriptions,
+                subject_label=subject_label,
+                session_label=session_label,
+                pseudonyms=pseudonyms,
                 progress=progress,
             )
             return report.anonymize_lines(result), report.anonymize_ok(result)
