@@ -20,13 +20,18 @@ file formats).
   - Only converted series are exported (NIfTI with header text cleared, allowlisted sidecar,
     `*.tether.json`), under pseudonyms `sub-001/ses-01`; manifest, logs and other files are not
     copied. The exported `*.tether.json` still rebuild DICOM with `to-dcm`.
+  - Chosen pseudonyms instead of `sub-001/ses-01`, on the first anonymization of a dataset only:
+    `--subject-label`/`--session-label` for a dataset with one subject, or `--pseudonyms CSV`
+    (`patient_id,subject[,session_date,session]`, matched by PatientID). PatientName and
+    PatientID then hold the chosen value.
   - Burned-in text and faces in the images are not removed.
 
 ### Changed
 
-- The manifest has schema version 7: `anon_subjects`, `anon_sessions` and `meta.anon_key` keep
-  the pseudonyms, date offsets and UID secret of anonymized exports, so later exports agree.
-  Older manifests are upgraded when opened.
+- The manifest has schema version 7: `anon_subjects` (with `header_value` for chosen
+  pseudonyms), `anon_sessions` and `meta.anon_key` keep the pseudonyms, date offsets and UID
+  secret of anonymized exports, so later exports agree. Older manifests are upgraded when
+  opened.
 
 - Internal modules moved into the subpackages `core`, `dicom`, `convert` and `derived`
   (for example `dcmtether.forward` is now `dcmtether.convert.forward`). The Python API in

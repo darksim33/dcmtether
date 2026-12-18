@@ -99,16 +99,20 @@ automatically. `MergeResult`: `groups`, `merged` and `skipped` (lists of `Merged
 (the reason the single series were kept)).
 Raises `MergeError` if the series named in `ids` cannot be merged.
 
-### `anonymize(dataset, output, *, keep_device=False, keep_descriptions=False, log=True, progress=None)` → `AnonymizeResult`
+### `anonymize(dataset, output, *, keep_device=False, keep_descriptions=False, subject_label=None, session_label=None, pseudonyms=None, log=True, progress=None)` → `AnonymizeResult`
 
 Write a de-identified copy of `dataset` into `output` (a new or empty folder outside the
 dataset): DICOM PS3.15 Annex E Basic profile with dates moved back per subject (see
-[usage](usage.md#sharing)). `AnonymizeResult`: `output`, `exported` (list of `Exported`:
+[usage](usage.md#sharing)). `subject_label`/`session_label` (a dataset with one subject and
+one session) or `pseudonyms` (path of a [pseudonym file](formats.md#pseudonym-file-anonymize---pseudonyms))
+choose the pseudonyms instead of numbering them, only on a dataset that was never anonymized
+([usage](usage.md#chosen-pseudonyms)). `AnonymizeResult`: `output`, `exported` (list of `Exported`:
 `series_ids`, `chunk`, `path` relative to `output`), `not_exported` (list of `NotExported`:
 `series_ids` and the `reason`), `not_converted` (ids of series without output), `n_subjects`,
 `n_sessions`, `n_files_skipped` (dataset files not copied) and `ok` (nothing in
 `not_exported`). Raises `AnonymizeError` if `output` is not empty or the folders contain each
-other.
+other, or if chosen pseudonyms are invalid, cannot be matched to the dataset or the dataset was
+anonymized before (nothing is written then).
 
 ## Back to DICOM
 
@@ -176,7 +180,7 @@ dt.to_pmap(nifti, "adc.nii.gz", template, "adc.dcm")
 | `ConversionError` | a series cannot be converted (normally reported per series, not raised) |
 | `ReverseError` | `to_dcm`: the NIfTI does not match its tether, or output files exist |
 | `MergeError` | `merge_series`: named series that are not converted, split, or not on one grid |
-| `AnonymizeError` | `anonymize`: `output` not empty, inside the dataset, or containing it |
+| `AnonymizeError` | `anonymize`: `output` not empty, inside the dataset, or containing it; chosen pseudonyms invalid, unmatched, or the dataset was anonymized before |
 | `TetherError` | a `*.tether.json` is unreadable, foreign, too old or damaged |
 | `DerivedError` | `to_seg`, `to_pmap`, `to_mr`: bad template, derivative off the grid, unsupported source, output exists |
 | `UidError` | `to_seg`, `to_pmap`, `to_mr`: malformed or too long `uid_root`, or `uid_root` together with `uid_source` (raised before any file is read) |

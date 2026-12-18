@@ -32,9 +32,12 @@ files, compare two series, and write derivatives back as DICOM. Research use onl
 - **Anonymize** — a converted dataset → a de-identified copy for sharing (the CLI's
   `anonymize`) in a new or empty output folder outside the dataset. "Keep device identity" is
   the `--keep-device` option, "Keep study, series and protocol descriptions" the
-  `--keep-descriptions` option. The run ends "Done, with problems" if a converted series could
-  not be exported. Burned-in text and faces are not removed: check the export before sharing
-  (see [Sharing](usage.md#sharing)).
+  `--keep-descriptions` option. Optionally, on a dataset that was never anonymized, "Subject
+  pseudonym" and "Session pseudonym" (`--subject-label`/`--session-label`, a dataset with one
+  subject) or "Pseudonym file" (`--pseudonyms`, a CSV by PatientID) choose the pseudonyms,
+  e.g. the study's IDs (see [Chosen pseudonyms](usage.md#chosen-pseudonyms)). The run ends
+  "Done, with problems" if a converted series could not be exported. Burned-in text and faces
+  are not removed: check the export before sharing (see [Sharing](usage.md#sharing)).
 - **Rebuild** — a converted NIfTI (with its `*.tether.json` next to it) → the original DICOM
   files in the output folder (`to-dcm`), then, if ticked, a comparison with the original folder
   (`compare`).

@@ -180,11 +180,36 @@ diffusion map) get them: Philips writes a zero b-value into other images too.
 | `instances` | one row per file (path relative to the source root) |
 | `outputs` | one row per NIfTI: series id, chunk, NIfTI/tether/sidecar paths, number of volumes |
 | `skipped_files` | files that are not DICOM images, with the reason |
-| `anon_subjects` | `anonymize`: per dataset subject label its pseudonym (`sub-001`, …) and date offset in days |
+| `anon_subjects` | `anonymize`: per dataset subject label its pseudonym (`sub-001`, … or `sub-<chosen>`), date offset in days and `header_value` (the PatientName/PatientID of a chosen pseudonym; NULL: the pseudonym itself) |
 | `anon_sessions` | `anonymize`: per dataset subject and session label the session pseudonym (`ses-01`, …) |
 
 Older manifests are upgraded in place when opened; one with converted series (all named the
 BIDS way then) gets `file_names` `bids`, so its new series are named like the old ones. The manifest holds UIDs, PatientIDs and source paths, and the pseudonyms and UID key that link an anonymized export back to the dataset: it is as sensitive as the DICOM headers, and `anonymize` never copies it.
+
+## Pseudonym file (`anonymize --pseudonyms`)
+
+CSV, UTF-8 (a BOM is allowed), comma- or semicolon-separated (whichever the header row uses
+more), with a header row naming the columns in this order:
+
+| Column | Content |
+|---|---|
+| `patient_id` | PatientID as in the DICOM headers (compared after stripping spaces) |
+| `subject` | subject pseudonym, letters and digits, without `sub-` |
+| `session_date` | optional: the dataset session label, `YYYYMMDD` or `YYYYMMDDTHHMM` |
+| `session` | optional (with `session_date`): session pseudonym, letters and digits, without `ses-` |
+
+The last two columns come together or not at all; in a row they are both filled or both
+empty (subject only). Several rows of one `patient_id` (e.g. one per session) must name the
+same subject. The file must map every pseudonym back to one patient, across the whole file,
+not only for the patients of the dataset being exported:
+
+- a subject pseudonym belongs to one `patient_id` only;
+- a session date appears once per patient, and a session pseudonym once per patient;
+- no row repeats another row (a repeat is often a copied row that was not edited);
+- pseudonyms are compared ignoring case (`sub-A1` and `sub-a1` are one folder on Windows).
+
+Empty lines are skipped. The file is only read, by `anonymize`, and only on a dataset that was
+never anonymized ([usage](usage.md#chosen-pseudonyms)).
 
 ## Log
 

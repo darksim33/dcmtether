@@ -244,7 +244,7 @@ grid, else nothing is written.
 
 ## Sharing
 
-### `anonymize DATASET OUTPUT [--keep-device] [--keep-descriptions]`
+### `anonymize DATASET OUTPUT [--keep-device] [--keep-descriptions] [--subject-label LABEL] [--session-label LABEL] [--pseudonyms CSV]`
 
 Writes a de-identified copy of the dataset into OUTPUT (a new or empty folder, not inside
 DATASET). The dataset itself is not changed, except that its manifest records the pseudonyms
@@ -276,6 +276,60 @@ The exported `*.tether.json` still rebuild DICOM with `to-dcm`, with the pseudon
 and the secret for the new UIDs are stored in the manifest (`anon_subjects`, `anon_sessions`,
 `anon_key`), so later exports of the dataset agree; whoever has the dataset can link an export
 back to it. A merged file that holds series of several subjects is not exported (exit code 1).
+
+#### Chosen pseudonyms
+
+Instead of `sub-001`/`ses-01`, the pseudonyms can be chosen, e.g. the IDs a study assigns to its
+patients. This is useful when data comes in patient by patient and each patient is converted
+into a dataset of its own: numbered pseudonyms would start at `sub-001` in every dataset.
+
+- `--subject-label STUDY042` (a dataset with one subject) and `--session-label BASE` (one
+  session) give `sub-STUDY042/ses-BASE/…`. Either can be given alone. Each dataset knows
+  nothing of the others, so dcmtether cannot notice the same label typed for two different
+  patients in two datasets: prefer the pseudonym file, which is checked as a whole.
+- `--pseudonyms CSV` (any number of subjects) reads a file with a header row and the columns
+  `patient_id,subject` and, optionally, `session_date,session`. It is matched by PatientID, so
+  one study-wide file can be used for every dataset; rows for patients or sessions that are not
+  in the dataset are ignored. `session_date` is the dataset's session label (`YYYYMMDD`, or
+  `YYYYMMDDTHHMM` for same-day studies: the `ses-` folder name in the dataset). A row with an
+  empty session sets the subject only:
+
+  ```csv
+  patient_id,subject,session_date,session
+  4711,STUDY042,20260314,BASE
+  4711,STUDY042,20260921,FU1
+  4712,STUDY043,,
+  ```
+
+  UTF-8 (also with BOM, as Excel writes it), separated by commas or semicolons. Keep PatientIDs
+  as text in spreadsheet programs, or leading zeros get lost.
+
+Rules:
+
+- **Only on the first anonymization of a dataset.** If the manifest already holds pseudonyms
+  (from any earlier export), choosing them is refused: an export always agrees with the earlier
+  ones. Later exports without the options reuse the chosen pseudonyms; subjects and sessions
+  added to the dataset later are numbered (`sub-001`, … skipping any chosen label that is
+  taken).
+- Labels consist of letters and digits only, given without `sub-`/`ses-` (BIDS labels).
+- PatientName and PatientID in the headers become the value as given (`STUDY042`); numbered
+  pseudonyms write `sub-001` there as before.
+- Every subject that is exported needs a row with its PatientID (a subject without a known
+  PatientID cannot be matched). Sessions without a row are numbered.
+- The pseudonym file must map every pseudonym back to exactly one patient, across the whole
+  file and not only for the patients of this dataset: a subject pseudonym given to two
+  PatientIDs, a session pseudonym used twice for one patient, or a row that repeats another is
+  refused, even if the patients concerned are not in the dataset. Pseudonyms are compared
+  ignoring case. Two dataset subjects with the same PatientID cannot share a pseudonym either.
+  See [formats](formats.md#pseudonym-file-anonymize---pseudonyms).
+- All of this is checked before anything is written; errors name CSV rows and manifest series
+  ids, never values.
+- The pseudonym file holds PatientIDs: it is as sensitive as the dataset. It is never copied
+  into the export, logged or printed.
+- Date offsets stay random per subject *and dataset*: if a patient's follow-up is converted
+  into a different dataset than the baseline, both exports carry the same pseudonym but
+  different offsets, so the interval between them is not kept, and their UIDs come from
+  different secrets. Keep all studies of a patient in one dataset when intervals matter.
 
 > [!WARNING]
 > De-identification of the headers is not a guarantee of anonymity. Text burned into the
