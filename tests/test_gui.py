@@ -16,6 +16,7 @@ from test_pmap import META as PMAP_META
 from test_seg import META as SEG_META
 
 from dcmtether import api, report
+from dcmtether.convert.anonymize import AnonymizeResult
 from dcmtether.core.errors import DcmtetherError
 from dcmtether.derived.seg import SegResult
 from dcmtether.gui import self_test
@@ -398,6 +399,86 @@ def _ivim_dataset(app, tmp_path):
     app.fields["dataset"].set(str(tmp_path / "dataset"))
     _press(app, app.convert)
     app.fields["merge_dataset"].set(str(tmp_path / "dataset"))
+
+
+def _converted(tmp_path: Path) -> Path:
+    write_series(make_series(SeriesSpec(series_number=3)), tmp_path / "src" / "s3")
+    api.run(tmp_path / "src", tmp_path / "dataset", log=False)
+    return tmp_path / "dataset"
+
+
+def test_anonymize_tab_after_merge(app):
+    assert [app.tabs.tab(i, "text") for i in range(3)] == ["Convert", "Merge", "Anonymize"]
+
+
+def test_anonymize_exports(app, tmp_path):
+    app.fields["anon_dataset"].set(str(_converted(tmp_path)))
+    app.fields["anon_output"].set(str(tmp_path / "export"))
+    text = _press(app, app.anonymize)
+    assert app.status.get() == "Done." and not app.show_log.get()
+    assert "Exported 1 file set for 1 subject (1 session)." in text
+    assert len(list((tmp_path / "export").rglob("*.nii.gz"))) == 1
+    _no_secrets(text, tmp_path)
+
+
+def test_anonymize_needs_both_folders(app, tmp_path):
+    app.fields["anon_dataset"].set(str(tmp_path))
+    app.anonymize()
+    assert app.errors[-1] == "Please fill in every field."
+    assert not app.worker.busy
+
+
+def test_anonymize_refusal_is_shown(app, tmp_path):
+    dataset = _converted(tmp_path)
+    app.fields["anon_dataset"].set(str(dataset))
+    app.fields["anon_output"].set(str(dataset / "inside"))
+    text = _press(app, app.anonymize)
+    assert app.status.get() == "Failed." and "OUTPUT must not lie inside DATASET" in text
+
+
+def test_anonymize_passes_the_options(app, tmp_path, monkeypatch):
+    seen = {}
+
+    def fake(dataset, output, **options):
+        seen.update(options)
+        return AnonymizeResult(Path(output), (), (), (), 0, 0, 0)
+
+    monkeypatch.setattr(api, "anonymize", fake)
+    app.fields["anon_dataset"].set(str(tmp_path))
+    app.fields["anon_output"].set(str(tmp_path / "o"))
+    app.keep_device.set(True)
+    app.keep_descriptions.set(True)
+    _press(app, app.anonymize)
+    assert seen["keep_device"] and seen["keep_descriptions"]
+    assert seen["progress"] is not None
+    assert (seen["subject_label"], seen["session_label"], seen["pseudonyms"]) == (None,) * 3
+
+
+def test_anonymize_passes_the_pseudonyms(app, tmp_path, monkeypatch):
+    """Filled pseudonym fields are passed stripped; empty ones as None."""
+    seen = {}
+
+    def fake(dataset, output, **options):
+        seen.update(options)
+        return AnonymizeResult(Path(output), (), (), (), 0, 0, 0)
+
+    monkeypatch.setattr(api, "anonymize", fake)
+    app.fields["anon_dataset"].set(str(tmp_path))
+    app.fields["anon_output"].set(str(tmp_path / "o"))
+    app.fields["anon_subject"].set(" STUDY042 ")
+    app.fields["anon_pseudonyms"].set(str(tmp_path / "p.csv"))
+    _press(app, app.anonymize)
+    assert seen["subject_label"] == "STUDY042" and seen["session_label"] is None
+    assert seen["pseudonyms"] == str(tmp_path / "p.csv")
+
+
+def test_anonymize_pseudonym_refusal_is_shown(app, tmp_path):
+    app.fields["anon_dataset"].set(str(_converted(tmp_path)))
+    app.fields["anon_output"].set(str(tmp_path / "export"))
+    app.fields["anon_subject"].set("STUDY_042")
+    text = _press(app, app.anonymize)
+    assert app.status.get() == "Failed." and "letters and digits only" in text
+    assert not (tmp_path / "export").exists()
 
 
 def test_merge_finds_the_groups(app, tmp_path):

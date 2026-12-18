@@ -18,6 +18,8 @@ from dcmtether.cli import main
 from dcmtether.convert import log
 
 API = {
+    "AnonymizeError",
+    "AnonymizeResult",
     "ConversionError",
     "ConversionResult",
     "DcmResult",
@@ -25,10 +27,12 @@ API = {
     "DerivedError",
     "DerivedMRResult",
     "Difference",
+    "Exported",
     "ManifestError",
     "MergeError",
     "MergeResult",
     "MergedGroup",
+    "NotExported",
     "Outcome",
     "PmapResult",
     "Report",
@@ -41,6 +45,7 @@ API = {
     "TetherError",
     "UidError",
     "__version__",
+    "anonymize",
     "compare",
     "merge_series",
     "run",
@@ -120,6 +125,7 @@ def test_every_error_is_a_dcmtether_error():
         dt.ReverseError,
         dt.TetherError,
         dt.DerivedError,
+        dt.AnonymizeError,
     ):
         assert issubclass(error, dt.DcmtetherError)
     # what callers could catch before still works

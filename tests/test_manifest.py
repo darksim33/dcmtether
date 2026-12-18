@@ -124,3 +124,111 @@ def test_a_converted_series_cannot_be_marked_failed(tmp_path):
         assert len(_rows(db, "SELECT * FROM outputs")) == 1
     finally:
         db.close()
+
+
+def _schema_6(dataset):
+    """A manifest as dcmtether wrote it before anonymized exports (schema 6)."""
+    dataset.mkdir()
+    with closing(sqlite3.connect(dataset / MANIFEST_NAME)) as db, db:
+        db.executescript(manifest._SCHEMA_V1)
+        for version in range(2, 7):
+            db.executescript(manifest._UPGRADES[version])
+        db.execute("INSERT INTO meta VALUES ('schema_version', '6')")
+
+
+#: Synthetic pseudonyms; the dataset labels are made up as well.
+MAPPING = manifest.AnonMapping(
+    key=bytes(range(32)),
+    subjects={
+        "SubjectA": manifest.AnonSubject("sub-001", 400),
+        "SubjectB": manifest.AnonSubject("sub-002", 35),
+    },
+    sessions={("SubjectA", "s1"): "ses-01", ("SubjectA", "s2"): "ses-02"},
+)
+
+
+class TestAnonMapping:
+    """Schema 7: pseudonyms of anonymized exports."""
+
+    def test_upgrade_from_v6_adds_empty_tables(self, tmp_path):
+        """An old manifest gets the tables, empty, and no key."""
+        _schema_6(tmp_path / "dataset")
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            version = db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            mapping = manifest.anon_mapping(db)
+        assert version[0] == "7"
+        assert mapping == manifest.AnonMapping()
+
+    def test_new_manifest_has_the_tables(self, tmp_path, scanned):
+        """New manifests reach schema 7 through the same upgrade."""
+        write_manifest(tmp_path / "dataset", scanned)
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            assert manifest.anon_mapping(db) == manifest.AnonMapping()
+
+    def test_stored_and_read_back(self, tmp_path):
+        """Key, subjects and sessions come back as stored, also after reopening."""
+        _schema_6(tmp_path / "dataset")
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            manifest.add_anon_mapping(db, MAPPING)
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            assert manifest.anon_mapping(db) == MAPPING
+
+    def test_chosen_pseudonym_keeps_its_header_value(self, tmp_path):
+        """A chosen pseudonym stores the PatientName/ID value; numbered ones use the label."""
+        _schema_6(tmp_path / "dataset")
+        chosen = manifest.AnonMapping(
+            key=bytes(32),
+            subjects={"SubjectA": manifest.AnonSubject("sub-STUDY042", 12, "STUDY042")},
+        )
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            manifest.add_anon_mapping(db, chosen)
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            stored = manifest.anon_mapping(db)
+        assert stored == chosen
+        assert stored.subjects["SubjectA"].patient_value == "STUDY042"
+        assert MAPPING.subjects["SubjectA"].patient_value == "sub-001"
+
+    def test_is_empty(self):
+        assert manifest.AnonMapping().is_empty()
+        assert not manifest.AnonMapping(key=bytes(32)).is_empty()
+        assert not MAPPING.is_empty()
+
+    def test_later_export_adds_entries(self, tmp_path):
+        """A second call adds new subjects and sessions without a key."""
+        _schema_6(tmp_path / "dataset")
+        later = manifest.AnonMapping(
+            subjects={"SubjectC": manifest.AnonSubject("sub-003", 90)},
+            sessions={("SubjectA", "s3"): "ses-03"},
+        )
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            manifest.add_anon_mapping(db, MAPPING)
+            manifest.add_anon_mapping(db, later)
+            stored = manifest.anon_mapping(db)
+        assert stored.key == MAPPING.key
+        assert stored.subjects == MAPPING.subjects | later.subjects
+        assert stored.sessions == MAPPING.sessions | later.sessions
+
+    @pytest.mark.parametrize(
+        "clash",
+        [
+            manifest.AnonMapping(key=bytes(32)),
+            manifest.AnonMapping(subjects={"SubjectA": manifest.AnonSubject("sub-009", 1)}),
+            manifest.AnonMapping(subjects={"SubjectC": manifest.AnonSubject("sub-001", 1)}),
+            manifest.AnonMapping(sessions={("SubjectA", "s1"): "ses-09"}),
+            manifest.AnonMapping(sessions={("SubjectA", "s9"): "ses-01"}),
+        ],
+        ids=["second-key", "subject-again", "label-taken", "session-again", "session-label-taken"],
+    )
+    def test_stored_entries_never_replaced(self, tmp_path, clash):
+        """A clash with a stored entry is refused and nothing of the call is stored."""
+        _schema_6(tmp_path / "dataset")
+        partly_new = manifest.AnonMapping(
+            key=clash.key,
+            subjects={"SubjectD": manifest.AnonSubject("sub-004", 7), **clash.subjects},
+            sessions=clash.sessions,
+        )
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            manifest.add_anon_mapping(db, MAPPING)
+            with pytest.raises(manifest.ManifestError, match="cannot be replaced"):
+                manifest.add_anon_mapping(db, partly_new)
+            assert manifest.anon_mapping(db) == MAPPING

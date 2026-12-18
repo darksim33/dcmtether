@@ -171,28 +171,56 @@ a volume has none, absent if no volume has one). It comes from `DiffusionBValueX
 store none. Values are as stored, not rotated. Only diffusion series (suffix `dwi` or a
 diffusion map) get them: Philips writes a zero b-value into other images too.
 
-## Manifest (`manifest.sqlite`, schema 6)
+## Manifest (`manifest.sqlite`, schema 7)
 
 | Table | Content |
 |---|---|
-| `meta` | schema/tool version, source root, scan time, `file_names` (`short`/`bids`) and `subject_names` (`brief`/`full`), both set on the first conversion |
+| `meta` | schema/tool version, source root, scan time, `anon_key` (secret for the UIDs of anonymized exports, created by the first `anonymize`), `file_names` (`short`/`bids`) and `subject_names` (`brief`/`full`), both set on the first conversion |
 | `series` | one row per SeriesInstanceUID: id, status (`supported`/`split`/`unsupported`), reasons, equipment, geometry summary, conversion status and error, and the names it was converted under (subject and session labels, file stem, `_XX` counter, PatientID, subject label before clash numbering), `merged_into` (`merge --replace`: the series whose output holds this one's volumes) |
 | `instances` | one row per file (path relative to the source root) |
 | `outputs` | one row per NIfTI: series id, chunk, NIfTI/tether/sidecar paths, number of volumes |
 | `skipped_files` | files that are not DICOM images, with the reason |
+| `anon_subjects` | `anonymize`: per dataset subject label its pseudonym (`sub-001`, … or `sub-<chosen>`), date offset in days and `header_value` (the PatientName/PatientID of a chosen pseudonym; NULL: the pseudonym itself) |
+| `anon_sessions` | `anonymize`: per dataset subject and session label the session pseudonym (`ses-01`, …) |
 
 Older manifests are upgraded in place when opened; one with converted series (all named the
-BIDS way then) gets `file_names` `bids`, so its new series are named like the old ones. The manifest holds UIDs, PatientIDs and source paths: it is as sensitive as the DICOM headers.
+BIDS way then) gets `file_names` `bids`, so its new series are named like the old ones. The manifest holds UIDs, PatientIDs and source paths, and the pseudonyms and UID key that link an anonymized export back to the dataset: it is as sensitive as the DICOM headers, and `anonymize` never copies it.
+
+## Pseudonym file (`anonymize --pseudonyms`)
+
+CSV, UTF-8 (a BOM is allowed), comma- or semicolon-separated (whichever the header row uses
+more), with a header row naming the columns in this order:
+
+| Column | Content |
+|---|---|
+| `patient_id` | PatientID as in the DICOM headers (compared after stripping spaces) |
+| `subject` | subject pseudonym, letters and digits, without `sub-` |
+| `session_date` | optional: the dataset session label, `YYYYMMDD` or `YYYYMMDDTHHMM` |
+| `session` | optional (with `session_date`): session pseudonym, letters and digits, without `ses-` |
+
+The last two columns come together or not at all; in a row they are both filled or both
+empty (subject only). Several rows of one `patient_id` (e.g. one per session) must name the
+same subject. The file must map every pseudonym back to one patient, across the whole file,
+not only for the patients of the dataset being exported:
+
+- a subject pseudonym belongs to one `patient_id` only;
+- a session date appears once per patient, and a session pseudonym once per patient;
+- no row repeats another row (a repeat is often a copied row that was not edited);
+- pseudonyms are compared ignoring case (`sub-A1` and `sub-a1` are one folder on Windows).
+
+Empty lines are skipped. The file is only read, by `anonymize`, and only on a dataset that was
+never anonymized ([usage](usage.md#chosen-pseudonyms)).
 
 ## Log
 
 `logs/dcmtether_<time>.jsonl`: one JSON object per line, written by every command that works
 on the dataset. `<time>` is the UTC start of the command (`YYYYMMDDTHHMMSS`; `_2`, `_3`, …
 are added within the same second). `run`, `scan` and `to-nii` start a file each; `to-dcm`,
-`to-seg`, `to-pmap`, `to-mr` and `merge` append to the newest one, or start one if there is none. A
+`to-seg`, `to-pmap`, `to-mr`, `merge` and `anonymize` append to the newest one, or start one if there is none. A
 `logs/dcmtether.jsonl` from before the names had a timestamp is left as it is. Fields come from a fixed allowlist (`dcmtether.convert.log.ALLOWED_FIELDS`): `time`,
 `version`, `command`, `event`, `series_id`, `series_ids`, `status`, `reason`, counts (`count`, `outputs`,
 `n_files`, `n_series`, `n_converted`, `n_failed`, …), lists of series ids (`new`,
 `rescanned`, `unchanged`, `changed_after_conversion`, `missing`) and `kind`. Events: `start`,
 `end`, `error`, `scanned`, `manifest_updated`, `series_classified`, `series_converted`,
-`series_failed`, `written`, `merged`, `not_merged`, `replaced`, `not_replaced`.
+`series_failed`, `written`, `merged`, `not_merged`, `replaced`, `not_replaced`, `anonymized`,
+`not_anonymized`.
