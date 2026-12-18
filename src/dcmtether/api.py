@@ -378,6 +378,9 @@ def anonymize(
     *,
     keep_device: bool = False,
     keep_descriptions: bool = False,
+    subject_label: str | None = None,
+    session_label: str | None = None,
+    pseudonyms: StrPath | None = None,
     log: bool = True,
     progress: Progress | None = None,
 ) -> AnonymizeResult:
@@ -388,6 +391,11 @@ def anonymize(
     the converted outputs are exported, under pseudonyms (``sub-001/ses-01``) that the manifest
     keeps for later exports; the dataset is otherwise not changed. Burned-in text and faces in
     the images are not removed.
+
+    On a dataset that was never anonymized, the pseudonyms can be chosen instead:
+    ``subject_label``/``session_label`` for a dataset with one subject (``STUDY042`` gives
+    ``sub-STUDY042`` and PatientName/PatientID ``STUDY042``), or ``pseudonyms``, a CSV file
+    with the columns ``patient_id,subject[,session_date,session]``.
     """
     dataset = _existing_dir(dataset, "DATASET")
     if not manifest_path(dataset).exists():
@@ -398,6 +406,9 @@ def anonymize(
             Path(output),
             keep_device=keep_device,
             keep_descriptions=keep_descriptions,
+            subject_label=subject_label,
+            session_label=session_label,
+            pseudonyms=Path(pseudonyms) if pseudonyms is not None else None,
             progress=progress or no_progress,
         )
         for item in result.exported:

@@ -12,9 +12,15 @@ manifest knows are exported (NIfTI, sidecar, tether.json), each rewritten:
 Pseudonyms (``sub-001``, ``ses-01``), date offsets and the UID key are stored in the manifest
 (:class:`dcmtether.convert.manifest.AnonMapping`), so every export of a dataset agrees. They
 are stored only after the export succeeded. The source dataset is never modified otherwise.
+
+On the first export of a dataset the subject and session pseudonyms can be chosen instead
+(``subject_label``/``session_label`` for a dataset with one subject, or a pseudonym file keyed by
+PatientID, see :func:`read_pseudonyms`), e.g. the IDs a study assigns. Once pseudonyms are
+stored they are fixed: choosing them again is refused.
 """
 
 import copy
+import csv
 import gzip
 import hashlib
 import hmac
@@ -164,12 +170,15 @@ class AnonymizeError(DcmtetherError, ValueError):
 class Scrub:
     """How one series' headers are rewritten."""
 
-    #: Subject pseudonym: the new PatientName and PatientID.
+    #: Subject pseudonym (``sub-001``): the folder, and PatientName/PatientID unless
+    #: ``patient_value`` is set.
     label: str
     date_offset_days: int
     key: bytes
     keep_device: bool = False
     keep_descriptions: bool = False
+    #: The new PatientName and PatientID for a chosen pseudonym (``STUDY042``).
+    patient_value: str | None = None
 
 
 def new_uid(key: bytes, uid: str) -> str:
@@ -246,7 +255,8 @@ def scrub_elements(elements: dict, scrub: Scrub, changed: set[str], prefix: str 
             changed.add(path)
             continue
         if tag in (_NAME_TAG, _ID_TAG):
-            value = {"Alphabetic": scrub.label} if vr == "PN" else scrub.label
+            patient = scrub.patient_value if scrub.patient_value is not None else scrub.label
+            value = {"Alphabetic": patient} if vr == "PN" else patient
             out[tag] = {"vr": vr, "Value": [value]}
             changed.add(path)
             continue
@@ -448,6 +458,8 @@ class _Series:
     dup: int | None
     status: str | None
     merged_into: int | None
+    #: ``""`` if the header has none; ``None`` if unknown.
+    patient_id: str | None = None
     outputs: list[manifest.Output] = field(default_factory=list)
 
 
@@ -461,10 +473,11 @@ def _read_series(db) -> list[_Series]:
             r["dup"],
             r["conversion_status"],
             r["merged_into"],
+            r["patient_id"],
         )
         for r in db.execute(
-            "SELECT id, subject, session, series_number, dup, conversion_status, merged_into "
-            "FROM series ORDER BY id"
+            "SELECT id, subject, session, series_number, dup, conversion_status, merged_into, "
+            "patient_id FROM series ORDER BY id"
         )
     }
     for r in db.execute(
@@ -486,12 +499,32 @@ def check_folders(dataset: Path, output: Path) -> None:
         raise AnonymizeError("OUTPUT exists and is not an empty folder")
 
 
+def _random_offset() -> int:
+    return MIN_OFFSET_DAYS + secrets.randbelow(MAX_OFFSET_DAYS - MIN_OFFSET_DAYS + 1)
+
+
+def _next_label(prefix: str, width: int, used: set[str]) -> str:
+    """The next numbered label (``sub-003``): after the highest number in use; chosen labels
+    that are not numbers do not count, and a label in use is never repeated."""
+    pattern = re.compile(rf"{prefix}-(\d+)")
+    numbers = [int(m.group(1)) for label in used if (m := pattern.fullmatch(label))]
+    number = max(numbers, default=0) + 1
+    while f"{prefix}-{number:0{width}d}" in used:
+        number += 1
+    return f"{prefix}-{number:0{width}d}"
+
+
 class _Pseudonyms:
     """Stored pseudonyms plus the ones this export adds (stored only at the end)."""
 
-    def __init__(self, stored: manifest.AnonMapping) -> None:
+    def __init__(
+        self, stored: manifest.AnonMapping, preset: manifest.AnonMapping | None = None
+    ) -> None:
         self.stored = stored
         self.new = manifest.AnonMapping(key=None if stored.key else secrets.token_bytes(32))
+        if preset is not None:  # chosen pseudonyms (only on a dataset without stored ones)
+            self.new.subjects.update(preset.subjects)
+            self.new.sessions.update(preset.sessions)
 
     @property
     def key(self) -> bytes:
@@ -502,10 +535,8 @@ class _Pseudonyms:
     def subject(self, subject: str) -> manifest.AnonSubject:
         found = self.stored.subjects.get(subject) or self.new.subjects.get(subject)
         if found is None:
-            used = [s.label for s in (*self.stored.subjects.values(), *self.new.subjects.values())]
-            number = max((int(label[4:]) for label in used), default=0) + 1
-            offset = MIN_OFFSET_DAYS + secrets.randbelow(MAX_OFFSET_DAYS - MIN_OFFSET_DAYS + 1)
-            found = manifest.AnonSubject(f"sub-{number:03d}", offset)
+            used = {s.label for s in (*self.stored.subjects.values(), *self.new.subjects.values())}
+            found = manifest.AnonSubject(_next_label("sub", 3, used), _random_offset())
             self.new.subjects[subject] = found
         return found
 
@@ -513,15 +544,179 @@ class _Pseudonyms:
         key = (subject, session)
         found = self.stored.sessions.get(key) or self.new.sessions.get(key)
         if found is None:
-            used = [
+            used = {
                 label
                 for (s, _), label in (*self.stored.sessions.items(), *self.new.sessions.items())
                 if s == subject
-            ]
-            number = max((int(label[4:]) for label in used), default=0) + 1
-            found = f"ses-{number:02d}"
+            }
+            found = _next_label("ses", 2, used)
             self.new.sessions[key] = found
         return found
+
+
+# --- chosen pseudonyms --------------------------------------------------------------------------
+
+_LABEL = re.compile(r"[A-Za-z0-9]+")
+_SESSION_DATE = re.compile(r"\d{8}(T\d{4})?")
+#: Columns of a pseudonym file; the last two are optional (both or neither).
+PSEUDONYM_COLUMNS = ("patient_id", "subject", "session_date", "session")
+
+
+def check_label(value: str, kind: str) -> str:
+    """A chosen pseudonym, stripped: letters and digits only (a BIDS label), no prefix."""
+    value = value.strip()
+    if not _LABEL.fullmatch(value):
+        prefix = "sub" if kind == "subject" else "ses"
+        raise AnonymizeError(
+            f"a {kind} pseudonym must consist of letters and digits only, given without '{prefix}-'"
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class PseudonymTable:
+    """A pseudonym file: chosen pseudonyms by PatientID. Holds PatientIDs: never logged."""
+
+    #: PatientID → subject pseudonym (without ``sub-``).
+    subjects: dict[str, str]
+    #: (PatientID, dataset session label) → session pseudonym (without ``ses-``).
+    sessions: dict[tuple[str, str], str]
+
+
+def read_pseudonyms(path: Path) -> PseudonymTable:
+    """Read a pseudonym file: CSV (UTF-8, comma or semicolon) with a header row.
+
+    Columns ``patient_id`` and ``subject``, optionally ``session_date`` (the dataset session
+    label, ``YYYYMMDD`` or ``YYYYMMDDTHHMM``) and ``session``. A row with an empty session
+    sets the subject only; several rows of one patient (one per session) must name the same
+    subject.
+
+    The file must map pseudonyms back to patients uniquely, across the whole file and not only
+    for the patients of one dataset: a subject pseudonym belongs to one patient_id, a session
+    pseudonym to one session of a patient, and no row may repeat another. Pseudonyms are
+    compared ignoring case (``sub-A1`` and ``sub-a1`` are one folder on Windows). Errors name
+    row numbers, never values.
+    """
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        raise AnonymizeError("the pseudonym file is not readable (a UTF-8 CSV file)") from None
+    header = text.splitlines()[0] if text.strip() else ""
+    reader = csv.DictReader(
+        io.StringIO(text), delimiter=";" if header.count(";") > header.count(",") else ","
+    )
+    columns = [name.strip().lower() for name in reader.fieldnames or []]
+    if columns not in (list(PSEUDONYM_COLUMNS[:2]), list(PSEUDONYM_COLUMNS)):
+        raise AnonymizeError(
+            "the pseudonym file needs the columns patient_id, subject and optionally "
+            "session_date, session (in this order)"
+        )
+    reader.fieldnames = columns
+    subjects: dict[str, str] = {}
+    sessions: dict[tuple[str, str], str] = {}
+    rows: dict[tuple[str, ...], int] = {}  # row values → first row number
+    owners: dict[str, tuple[str, int]] = {}  # subject pseudonym (casefolded) → patient_id, row
+    for row_number, row in enumerate(reader, start=2):
+        if None in row or any(v is None for v in row.values()):
+            raise AnonymizeError(f"pseudonym file row {row_number}: wrong number of fields")
+        values = {k: v.strip() for k, v in row.items()}
+        if not any(values.values()):
+            continue
+        where = f"pseudonym file row {row_number}"
+        first_row = rows.setdefault(tuple(values[c] for c in columns), row_number)
+        if first_row != row_number:
+            raise AnonymizeError(f"{where}: repeats row {first_row}")
+        patient_id = values["patient_id"]
+        if not patient_id:
+            raise AnonymizeError(f"{where}: patient_id is empty")
+        try:
+            subject = check_label(values["subject"], "subject")
+        except AnonymizeError as exc:
+            raise AnonymizeError(f"{where}: {exc}") from None
+        if subjects.setdefault(patient_id, subject) != subject:
+            raise AnonymizeError(f"{where}: another subject pseudonym for the same patient_id")
+        owner, owner_row = owners.setdefault(subject.casefold(), (patient_id, row_number))
+        if owner != patient_id:
+            raise AnonymizeError(
+                f"{where}: subject pseudonym already given to another patient_id in row {owner_row}"
+            )
+        session_date, session = values.get("session_date", ""), values.get("session", "")
+        if bool(session_date) != bool(session):
+            raise AnonymizeError(f"{where}: give both session_date and session, or neither")
+        if not session_date:
+            continue
+        if not _SESSION_DATE.fullmatch(session_date):
+            raise AnonymizeError(f"{where}: session_date is not YYYYMMDD or YYYYMMDDTHHMM")
+        try:
+            session = check_label(session, "session")
+        except AnonymizeError as exc:
+            raise AnonymizeError(f"{where}: {exc}") from None
+        if sessions.setdefault((patient_id, session_date), session) != session:
+            raise AnonymizeError(f"{where}: another session pseudonym for the same session")
+        same_label = [
+            d
+            for (p, d), label in sessions.items()
+            if p == patient_id and label.casefold() == session.casefold()
+        ]
+        if len(same_label) > 1:
+            raise AnonymizeError(f"{where}: session pseudonym used twice for the same patient_id")
+    return PseudonymTable(subjects, sessions)
+
+
+def _chosen_mapping(
+    items: list[_Series],
+    all_series: list[_Series],
+    subject_label: str | None,
+    session_label: str | None,
+    table: PseudonymTable | None,
+) -> manifest.AnonMapping:
+    """The chosen pseudonyms for the subjects and sessions of ``items`` (the exported series).
+
+    Raises:
+        AnonymizeError: They cannot be matched (refers to series by id only).
+    """
+    first: dict[str, int] = {}
+    for s in items:
+        assert s.subject is not None  # exported series have labels
+        first.setdefault(s.subject, s.id)
+    sessions = sorted({(s.subject, s.session) for s in items if s.subject and s.session})
+    preset = manifest.AnonMapping()
+    if table is None:
+        if len(first) != 1:
+            raise AnonymizeError("a chosen pseudonym needs a dataset with exactly one subject")
+        (subject,) = first
+        if subject_label is not None:
+            preset.subjects[subject] = manifest.AnonSubject(
+                f"sub-{subject_label}", _random_offset(), subject_label
+            )
+        if session_label is not None:
+            if len(sessions) != 1:
+                raise AnonymizeError(
+                    "a chosen session pseudonym needs a dataset with exactly one session"
+                )
+            preset.sessions[sessions[0]] = f"ses-{session_label}"
+        return preset
+
+    owner: dict[str, int] = {}  # subject pseudonym → series id of the first subject using it
+    for subject, series_id in first.items():
+        ids = {s.patient_id.strip() for s in all_series if s.subject == subject and s.patient_id}
+        if len(ids) != 1 or "" in ids:
+            raise AnonymizeError(f"series #{series_id}: PatientID is missing or not unique")
+        (patient_id,) = ids
+        value = table.subjects.get(patient_id)
+        if value is None:
+            raise AnonymizeError(f"series #{series_id}: PatientID has no row in the pseudonym file")
+        if value in owner:
+            raise AnonymizeError(
+                f"series #{owner[value]}, #{series_id}: two subjects get the same pseudonym"
+            )
+        owner[value] = series_id
+        preset.subjects[subject] = manifest.AnonSubject(f"sub-{value}", _random_offset(), value)
+        for s, session in sessions:
+            chosen = table.sessions.get((patient_id, session)) if s == subject else None
+            if chosen is not None:
+                preset.sessions[(subject, session)] = f"ses-{chosen}"
+    return preset
 
 
 def _suffix(sidecar: dict, nifti_path: str, datatype: str) -> str:
@@ -607,16 +802,38 @@ def anonymize(
     *,
     keep_device: bool = False,
     keep_descriptions: bool = False,
+    subject_label: str | None = None,
+    session_label: str | None = None,
+    pseudonyms: Path | None = None,
     progress: Progress = no_progress,
 ) -> AnonymizeResult:
-    """Write a de-identified copy of ``dataset`` into ``output`` (new or empty)."""
+    """Write a de-identified copy of ``dataset`` into ``output`` (new or empty).
+
+    ``subject_label``/``session_label`` (a dataset with one subject) or ``pseudonyms`` (a
+    pseudonym file, see :func:`read_pseudonyms`) choose the pseudonyms instead of numbering
+    them; only on a dataset that was never anonymized.
+    """
     check_folders(dataset, output)
+    if pseudonyms is not None and (subject_label is not None or session_label is not None):
+        raise AnonymizeError(
+            "a pseudonym file cannot be combined with a chosen subject or session pseudonym"
+        )
+    if subject_label is not None:
+        subject_label = check_label(subject_label, "subject")
+    if session_label is not None:
+        session_label = check_label(session_label, "session")
+    table = read_pseudonyms(pseudonyms) if pseudonyms is not None else None
+    chosen = table is not None or subject_label is not None or session_label is not None
     dataset = dataset.resolve()
     db = manifest.open_manifest(dataset)
     created = not output.exists()
     try:
         series = _read_series(db)
-        pseudonyms = _Pseudonyms(manifest.anon_mapping(db))
+        stored = manifest.anon_mapping(db)
+        if chosen and not stored.is_empty():
+            raise AnonymizeError(
+                "the dataset was anonymized before: its pseudonyms are fixed and cannot be chosen"
+            )
         by_id = {s.id: s for s in series}
         members: dict[int, list[int]] = {}
         for s in series:
@@ -643,17 +860,24 @@ def anonymize(
                 continue
             jobs.extend((s, ids, o) for o in s.outputs)
 
+        preset = None
+        if chosen:  # before anything is written: a mismatch leaves no trace
+            items = list({id(s): s for s, _, _ in jobs}.values())
+            preset = _chosen_mapping(items, series, subject_label, session_label, table)
+        names = _Pseudonyms(stored, preset)
+
         output.mkdir(parents=True, exist_ok=True)
         for s, ids, o in progress(jobs, total=len(jobs), desc="Anonymizing", unit="file"):
             assert s.subject is not None and s.session is not None  # checked above
-            subject = pseudonyms.subject(s.subject)
-            session = pseudonyms.session(s.subject, s.session)
+            subject = names.subject(s.subject)
+            session = names.session(s.subject, s.session)
             scrub = Scrub(
                 subject.label,
                 subject.date_offset_days,
-                pseudonyms.key,
+                names.key,
                 keep_device,
                 keep_descriptions,
+                subject.header_value,
             )
             try:
                 path = _export_one(dataset, output, s, o, scrub, session, used)
@@ -665,7 +889,7 @@ def anonymize(
                 (dataset / p).resolve() for p in (o.nifti_path, o.tether_path, o.sidecar_path)
             )
 
-        manifest.add_anon_mapping(db, _used_only(pseudonyms, exported, by_id))
+        manifest.add_anon_mapping(db, _used_only(names, exported, by_id))
     except BaseException:
         _remove_partial(output, created)
         raise

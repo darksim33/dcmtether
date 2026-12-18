@@ -117,8 +117,9 @@ INSERT INTO meta (key, value)
     7: """
 CREATE TABLE IF NOT EXISTS anon_subjects (
     subject          TEXT PRIMARY KEY,      -- dataset subject label
-    label            TEXT NOT NULL UNIQUE,  -- pseudonym: sub-001, sub-002, ...
-    date_offset_days INTEGER NOT NULL       -- days every date of the subject is moved back
+    label            TEXT NOT NULL UNIQUE,  -- pseudonym: sub-001, sub-002, ... or sub-<chosen>
+    date_offset_days INTEGER NOT NULL,      -- days every date of the subject is moved back
+    header_value     TEXT                   -- PatientName/PatientID if chosen; NULL: the label
 );
 CREATE TABLE IF NOT EXISTS anon_sessions (
     subject TEXT NOT NULL REFERENCES anon_subjects (subject),
@@ -311,10 +312,18 @@ ANON_KEY = "anon_key"
 
 @dataclass(frozen=True)
 class AnonSubject:
-    #: Pseudonym (``sub-001``).
+    #: Pseudonym (``sub-001``, or ``sub-<chosen>``).
     label: str
     #: Days every date of the subject is moved back.
     date_offset_days: int
+    #: The new PatientName and PatientID when the pseudonym was chosen (``STUDY042``);
+    #: ``None``: the label itself.
+    header_value: str | None = None
+
+    @property
+    def patient_value(self) -> str:
+        """The new PatientName and PatientID."""
+        return self.header_value if self.header_value is not None else self.label
 
 
 @dataclass
@@ -331,13 +340,19 @@ class AnonMapping:
     #: (dataset subject label, dataset session label) → session pseudonym (``ses-01``).
     sessions: dict[tuple[str, str], str] = field(default_factory=dict)
 
+    def is_empty(self) -> bool:
+        """True if the dataset was never anonymized (no key, no pseudonyms)."""
+        return self.key is None and not self.subjects and not self.sessions
+
 
 def anon_mapping(db: sqlite3.Connection) -> AnonMapping:
     """The stored pseudonyms (empty before the first export)."""
     row = db.execute("SELECT value FROM meta WHERE key = ?", (ANON_KEY,)).fetchone()
     subjects = {
-        r[0]: AnonSubject(r[1], r[2])
-        for r in db.execute("SELECT subject, label, date_offset_days FROM anon_subjects")
+        r[0]: AnonSubject(r[1], r[2], r[3])
+        for r in db.execute(
+            "SELECT subject, label, date_offset_days, header_value FROM anon_subjects"
+        )
     }
     sessions = {
         (r[0], r[1]): r[2] for r in db.execute("SELECT subject, session, label FROM anon_sessions")
@@ -360,8 +375,9 @@ def add_anon_mapping(db: sqlite3.Connection, new: AnonMapping) -> None:
             if new.key is not None:
                 db.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (ANON_KEY, new.key.hex()))
             db.executemany(
-                "INSERT INTO anon_subjects (subject, label, date_offset_days) VALUES (?, ?, ?)",
-                [(s, a.label, a.date_offset_days) for s, a in new.subjects.items()],
+                "INSERT INTO anon_subjects (subject, label, date_offset_days, header_value) "
+                "VALUES (?, ?, ?, ?)",
+                [(s, a.label, a.date_offset_days, a.header_value) for s, a in new.subjects.items()],
             )
             db.executemany(
                 "INSERT INTO anon_sessions (subject, session, label) VALUES (?, ?, ?)",
