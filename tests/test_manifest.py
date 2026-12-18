@@ -173,6 +173,26 @@ class TestAnonMapping:
         with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
             assert manifest.anon_mapping(db) == MAPPING
 
+    def test_chosen_pseudonym_keeps_its_header_value(self, tmp_path):
+        """A chosen pseudonym stores the PatientName/ID value; numbered ones use the label."""
+        _schema_6(tmp_path / "dataset")
+        chosen = manifest.AnonMapping(
+            key=bytes(32),
+            subjects={"SubjectA": manifest.AnonSubject("sub-STUDY042", 12, "STUDY042")},
+        )
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            manifest.add_anon_mapping(db, chosen)
+        with closing(manifest.open_manifest(tmp_path / "dataset")) as db:
+            stored = manifest.anon_mapping(db)
+        assert stored == chosen
+        assert stored.subjects["SubjectA"].patient_value == "STUDY042"
+        assert MAPPING.subjects["SubjectA"].patient_value == "sub-001"
+
+    def test_is_empty(self):
+        assert manifest.AnonMapping().is_empty()
+        assert not manifest.AnonMapping(key=bytes(32)).is_empty()
+        assert not MAPPING.is_empty()
+
     def test_later_export_adds_entries(self, tmp_path):
         """A second call adds new subjects and sessions without a key."""
         _schema_6(tmp_path / "dataset")

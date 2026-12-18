@@ -7,6 +7,7 @@ for them without printing any.
 import gzip
 import hashlib
 import json
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -519,3 +520,292 @@ def test_report_lines():
         "Check the export before sharing: burned-in text and faces in the images are not removed.",
     ]
     assert not report.anonymize_ok(result)
+
+
+# --- chosen pseudonyms ---------------------------------------------------------------------------
+
+
+def _dataset_of(source, tmp_path: Path, *folders: str) -> Path:
+    """A dataset converted from some source folders (a1, a2: subject A; b1: subject B)."""
+    root, _ = source
+    src = tmp_path / "some-src"
+    for folder in folders:
+        shutil.copytree(root / "src" / folder, src / folder)
+    api.run(src, tmp_path / "dataset", log=False)
+    return tmp_path / "dataset"
+
+
+def _csv(tmp_path: Path, text: str, encoding: str = "utf-8") -> Path:
+    path = tmp_path / "pseudonyms.csv"
+    path.write_text(text, encoding=encoding)
+    return path
+
+
+def _stored(dataset: Path) -> manifest.AnonMapping:
+    with closing(manifest.open_manifest(dataset)) as db:
+        return manifest.anon_mapping(db)
+
+
+class TestChosenPseudonyms:
+    """Subject and session pseudonyms given by the user, on the first anonymization only."""
+
+    def test_single_subject_labels(self, source, tmp_path):
+        """Folder and file names use the chosen labels; PatientName/ID get the bare value."""
+        dataset = _dataset_of(source, tmp_path, "a1")
+        result = anon.anonymize(
+            dataset, tmp_path / "export", subject_label="STUDY042", session_label="BASE"
+        )
+        assert result.ok
+        assert [e.path for e in result.exported] == [
+            "sub-STUDY042/ses-BASE/anat/sub-STUDY042_ses-BASE_ser-03_T1w.nii.gz"
+        ]
+        for document in _documents(tmp_path / "export").values():
+            ds = _first(document)
+            assert str(ds.PatientName) == "STUDY042"
+            assert ds.PatientID == "STUDY042"
+        mapping = _stored(dataset)
+        assert [(s.label, s.header_value) for s in mapping.subjects.values()] == [
+            ("sub-STUDY042", "STUDY042")
+        ]
+        assert list(mapping.sessions.values()) == ["ses-BASE"]
+
+    def test_later_export_reuses_them(self, source, tmp_path):
+        """A later export without options gives the same files."""
+        dataset = _dataset_of(source, tmp_path, "a1")
+        first = anon.anonymize(dataset, tmp_path / "first", subject_label="STUDY042")
+        second = anon.anonymize(dataset, tmp_path / "second")
+        assert _tree_hashes(first.output, skip=()) == _tree_hashes(second.output, skip=())
+
+    def test_session_label_alone(self, source, tmp_path):
+        """The subject is numbered as usual."""
+        dataset = _dataset_of(source, tmp_path, "a1")
+        result = anon.anonymize(dataset, tmp_path / "export", session_label="BASE")
+        assert [e.path.rsplit("/", 2)[0] for e in result.exported] == ["sub-001/ses-BASE"]
+
+    def test_subject_label_needs_one_subject(self, fresh_dataset, tmp_path):
+        with pytest.raises(anon.AnonymizeError, match="exactly one subject"):
+            anon.anonymize(fresh_dataset, tmp_path / "export", subject_label="STUDY042")
+        assert not (tmp_path / "export").exists()
+        assert _stored(fresh_dataset).is_empty()
+
+    def test_session_label_needs_one_session(self, source, tmp_path):
+        dataset = _dataset_of(source, tmp_path, "a1", "a2")
+        with pytest.raises(anon.AnonymizeError, match="exactly one session"):
+            anon.anonymize(dataset, tmp_path / "export", session_label="BASE")
+        assert not (tmp_path / "export").exists()
+
+    @pytest.mark.parametrize("label", ["sub-STUDY042", "STUDY_042", "", "Stüdy"])
+    def test_invalid_label(self, fresh_dataset, tmp_path, label):
+        with pytest.raises(anon.AnonymizeError, match="letters and digits only"):
+            anon.anonymize(fresh_dataset, tmp_path / "export", subject_label=label)
+
+    def test_refused_after_earlier_anonymization(self, fresh_dataset, tmp_path):
+        """Stored pseudonyms are fixed: choosing them now is refused and changes nothing."""
+        anon.anonymize(fresh_dataset, tmp_path / "first")
+        before = _stored(fresh_dataset)
+        table = _csv(tmp_path, f"patient_id,subject\n{ID_A},STUDY001\n{ID_B},STUDY002\n")
+        for options in ({"subject_label": "X1"}, {"session_label": "X1"}, {"pseudonyms": table}):
+            with pytest.raises(anon.AnonymizeError, match="anonymized before"):
+                anon.anonymize(fresh_dataset, tmp_path / "again", **options)
+            assert not (tmp_path / "again").exists()
+        assert _stored(fresh_dataset) == before
+
+    def test_file_and_label_not_combined(self, fresh_dataset, tmp_path):
+        table = _csv(tmp_path, f"patient_id,subject\n{ID_A},STUDY001\n")
+        with pytest.raises(anon.AnonymizeError, match="cannot be combined"):
+            anon.anonymize(fresh_dataset, tmp_path / "export", subject_label="X1", pseudonyms=table)
+
+    @pytest.mark.parametrize(
+        ("delimiter", "encoding"), [(",", "utf-8"), (";", "utf-8-sig")], ids=["comma", "excel"]
+    )
+    def test_pseudonym_file(self, fresh_dataset, tmp_path, delimiter, encoding):
+        """Subjects by PatientID; listed sessions as given, the others numbered; rows for
+        patients not in the dataset are ignored."""
+        rows = [
+            ("patient_id", "subject", "session_date", "session"),
+            (ID_A, "STUDY001", FIRST_DATE, "BASE"),
+            (ID_A, "STUDY001", "", ""),
+            (ID_B, "STUDY002", OTHER_DATE, "FU1"),
+            ("SOMEONE-ELSE", "STUDY099", "", ""),
+        ]
+        text = "\n".join(delimiter.join(row) for row in rows) + "\n"
+        result = anon.anonymize(
+            fresh_dataset, tmp_path / "export", pseudonyms=_csv(tmp_path, text, encoding)
+        )
+        assert result.ok
+        assert sorted(e.path.rsplit("/", 2)[0] for e in result.exported) == [
+            "sub-STUDY001/ses-01",
+            "sub-STUDY001/ses-BASE",
+            "sub-STUDY002/ses-FU1",
+        ]
+        values = {_first(d).PatientID for d in _documents(tmp_path / "export").values()}
+        assert values == {"STUDY001", "STUDY002"}
+        assert sorted(s.label for s in _stored(fresh_dataset).subjects.values()) == [
+            "sub-STUDY001",
+            "sub-STUDY002",
+        ]
+
+    def test_pseudonym_file_subjects_only(self, fresh_dataset, tmp_path):
+        table = _csv(tmp_path, f"patient_id,subject\n{ID_A},STUDY001\n{ID_B},STUDY002\n")
+        result = anon.anonymize(fresh_dataset, tmp_path / "export", pseudonyms=table)
+        assert sorted(e.path.rsplit("/", 2)[0] for e in result.exported) == [
+            "sub-STUDY001/ses-01",
+            "sub-STUDY001/ses-02",
+            "sub-STUDY002/ses-01",
+        ]
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            (f"patient_id,subject\n{ID_A},S1\n", "series #3: PatientID has no row"),
+            (
+                f"patient_id,subject\n{ID_A},S1\n{ID_B},s1\n",
+                "row 3: subject pseudonym already given to another patient_id in row 2",
+            ),
+            (
+                f"patient_id,subject\n{ID_A},S1\nSOMEONE-ELSE,S1\n",
+                "row 3: subject pseudonym already given to another patient_id in row 2",
+            ),
+            (f"patient_id,subject\n{ID_A},S1\n{ID_B},S2\n{ID_A},S1\n", "row 4: repeats row 2"),
+            (
+                f"patient_id,subject,session_date,session\n{ID_A},S1,{FIRST_DATE},B\n"
+                f"{ID_B},S2,,\n{ID_A},S1,{FIRST_DATE},B\n",
+                "row 4: repeats row 2",
+            ),
+            (f"patient_id,subject\n{ID_A},S1\n{ID_A},S2\n", "row 3: another subject pseudonym"),
+            (f"patient_id,subject\n{ID_A},sub-1\n", "row 2: a subject pseudonym must"),
+            ("patient_id,subject\n,S1\n", "row 2: patient_id is empty"),
+            (f"patient_id,subject\n{ID_A},S1,extra\n", "row 2: wrong number of fields"),
+            ("id,subject\nX,Y\n", "needs the columns"),
+            ("", "needs the columns"),
+            (
+                f"patient_id,subject,session_date,session\n{ID_A},S1,{FIRST_DATE},\n",
+                "row 2: give both",
+            ),
+            (
+                f"patient_id,subject,session_date,session\n{ID_A},S1,2024-03-11,B\n",
+                "row 2: session_date is not",
+            ),
+            (
+                f"patient_id,subject,session_date,session\n{ID_A},S1,{FIRST_DATE},B\n"
+                f"{ID_A},S1,{SECOND_DATE},B\n",
+                "row 3: session pseudonym used twice",
+            ),
+            (
+                f"patient_id,subject,session_date,session\n{ID_A},S1,{FIRST_DATE},B\n"
+                f"{ID_A},S1,{SECOND_DATE},b\n",
+                "row 3: session pseudonym used twice",
+            ),
+        ],
+        ids=[
+            "missing-patient",
+            "same-pseudonym-case",
+            "same-pseudonym-other-dataset",
+            "repeated-row",
+            "repeated-session-row",
+            "contradicting-rows",
+            "prefixed",
+            "empty-id",
+            "extra-field",
+            "wrong-columns",
+            "empty-file",
+            "half-session",
+            "bad-date",
+            "session-twice",
+            "session-twice-case",
+        ],
+    )
+    def test_pseudonym_file_refused(self, fresh_dataset, tmp_path, text, message):
+        """Refused before anything is written; messages name rows and series ids, no values."""
+        with pytest.raises(anon.AnonymizeError, match=message) as info:
+            anon.anonymize(fresh_dataset, tmp_path / "export", pseudonyms=_csv(tmp_path, text))
+        assert ID_A not in str(info.value) and ID_B not in str(info.value)
+        assert not (tmp_path / "export").exists()
+        assert _stored(fresh_dataset).is_empty()
+
+    def test_pseudonym_file_needs_patient_id(self, fresh_dataset, tmp_path):
+        with sqlite3.connect(fresh_dataset / manifest.MANIFEST_NAME) as db:
+            db.execute("UPDATE series SET patient_id = '' WHERE id = 3")
+        table = _csv(tmp_path, f"patient_id,subject\n{ID_A},S1\n{ID_B},S2\n")
+        with pytest.raises(anon.AnonymizeError, match="series #3: PatientID is missing"):
+            anon.anonymize(fresh_dataset, tmp_path / "export", pseudonyms=table)
+
+    def test_two_subjects_with_one_patient_id(self, fresh_dataset, tmp_path):
+        """Two dataset subjects (different names) with one PatientID cannot share a pseudonym."""
+        with sqlite3.connect(fresh_dataset / manifest.MANIFEST_NAME) as db:
+            db.execute("UPDATE series SET patient_id = ? WHERE id = 3", (ID_A,))
+        table = _csv(tmp_path, f"patient_id,subject\n{ID_A},S1\n")
+        with pytest.raises(anon.AnonymizeError, match="series #1, #3: two subjects"):
+            anon.anonymize(fresh_dataset, tmp_path / "export", pseudonyms=table)
+        assert not (tmp_path / "export").exists()
+
+    def test_several_rows_per_patient_allowed(self, fresh_dataset, tmp_path):
+        """A subject-only row next to session rows of the same patient is not a repeat."""
+        table = _csv(
+            tmp_path,
+            "patient_id,subject,session_date,session\n"
+            f"{ID_A},S1,,\n{ID_A},S1,{FIRST_DATE},B\n{ID_A},S1,{SECOND_DATE},F\n{ID_B},S2,,\n",
+        )
+        result = anon.anonymize(fresh_dataset, tmp_path / "export", pseudonyms=table)
+        assert sorted(e.path.rsplit("/", 2)[0] for e in result.exported) == [
+            "sub-S1/ses-B",
+            "sub-S1/ses-F",
+            "sub-S2/ses-01",
+        ]
+
+    @pytest.mark.parametrize(
+        ("chosen", "numbered"), [("STUDY042", "sub-001"), ("001", "sub-002")], ids=["text", "001"]
+    )
+    def test_new_subject_after_chosen_is_numbered(self, source, tmp_path, chosen, numbered):
+        """A subject added to the dataset later gets the next free number."""
+        root, _ = source
+        src = tmp_path / "src"
+        shutil.copytree(root / "src" / "a1", src / "a1")
+        api.run(src, tmp_path / "dataset", log=False)
+        anon.anonymize(tmp_path / "dataset", tmp_path / "first", subject_label=chosen)
+        shutil.copytree(root / "src" / "b1", src / "b1")
+        api.run(src, tmp_path / "dataset", log=False)
+        result = anon.anonymize(tmp_path / "dataset", tmp_path / "second")
+        assert result.ok
+        assert sorted(e.path.split("/")[0] for e in result.exported) == sorted(
+            [f"sub-{chosen}", numbered]
+        )
+
+
+def test_api_chosen_pseudonyms_not_logged(source, tmp_path):
+    """Neither the pseudonym file's PatientIDs nor the chosen values reach log or report."""
+    dataset = _dataset_of(source, tmp_path, "a1")
+    table = _csv(tmp_path, f"patient_id,subject\n{ID_A},STUDYLOGCHECK\n")
+    result = api.anonymize(dataset, tmp_path / "export", pseudonyms=table)
+    assert result.ok
+    text = "".join(path.read_text() for path in (dataset / "logs").glob("*.jsonl"))
+    text += "\n".join(report.anonymize_lines(result))
+    assert "STUDYLOGCHECK" not in text and ID_A not in text
+
+
+def test_cli_passes_pseudonym_options(fresh_dataset, tmp_path, monkeypatch):
+    seen: list[dict] = []
+
+    def fake(dataset, output, **options):
+        seen.append(options)
+        return anon.AnonymizeResult(Path(output), (), (), (), 0, 0, 0)
+
+    monkeypatch.setattr(anon, "anonymize", fake)
+    table = _csv(tmp_path, "patient_id,subject\n")
+    base = ["anonymize", str(fresh_dataset), str(tmp_path / "o")]
+    for extra in (["--subject-label", "S1", "--session-label", "B1"], ["--pseudonyms", str(table)]):
+        result = CliRunner().invoke(main, [*base, *extra])
+        assert result.exit_code == 0, result.output
+    assert (seen[0]["subject_label"], seen[0]["session_label"], seen[0]["pseudonyms"]) == (
+        "S1",
+        "B1",
+        None,
+    )
+    assert seen[1]["pseudonyms"] == table and seen[1]["subject_label"] is None
+
+
+def test_cli_pseudonym_refusal_is_an_error_message(fresh_dataset, tmp_path):
+    args = ["anonymize", str(fresh_dataset), str(tmp_path / "o"), "--subject-label", "STUDY042"]
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 1
+    assert "Error: a chosen pseudonym needs a dataset with exactly one subject" in result.output
