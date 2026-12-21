@@ -206,6 +206,73 @@ def merge(dataset: Path, ids: list[int] | None, in_place: bool, replace: bool) -
         raise click.exceptions.Exit(1)
 
 
+@main.command()
+@click.argument("dataset", type=_existing_dir)
+@click.argument("output", type=_output_dir)
+@click.option(
+    "--keep-device",
+    is_flag=True,
+    help="Keep device identifiers (station name, serial numbers; Retain Device Identity).",
+)
+@click.option(
+    "--keep-descriptions",
+    is_flag=True,
+    help="Keep study, series and protocol descriptions (also in file names and sidecars).",
+)
+@click.option(
+    "--subject-label",
+    metavar="LABEL",
+    help="Subject pseudonym instead of sub-001 (letters and digits, without 'sub-'); "
+    "dataset with one subject, first anonymization only.",
+)
+@click.option(
+    "--session-label",
+    metavar="LABEL",
+    help="Session pseudonym instead of ses-01 (letters and digits, without 'ses-'); "
+    "dataset with one session, first anonymization only.",
+)
+@click.option(
+    "--pseudonyms",
+    type=_existing_file,
+    metavar="CSV",
+    help="Pseudonyms by PatientID: CSV with the columns patient_id,subject"
+    "[,session_date,session]; first anonymization only.",
+)
+def anonymize(
+    dataset: Path,
+    output: Path,
+    keep_device: bool,
+    keep_descriptions: bool,
+    subject_label: str | None,
+    session_label: str | None,
+    pseudonyms: Path | None,
+) -> None:
+    """Write a de-identified copy of DATASET into OUTPUT (new or empty folder).
+
+    DICOM PS3.15 Annex E Basic profile; dates are moved back by a random offset per subject.
+    Only the converted series are exported (NIfTI, sidecar, tether.json) under pseudonyms
+    sub-001/ses-01, which the manifest keeps for later exports. On the first anonymization of
+    a dataset they can be chosen instead (--subject-label/--session-label, or --pseudonyms).
+    The exported tether.json files still rebuild DICOM with to-dcm. Burned-in text and faces
+    in the images are not removed: check the export before sharing. Exit code 1 if a converted
+    series could not be exported.
+    """
+    with _errors():
+        result = api.anonymize(
+            dataset,
+            output,
+            keep_device=keep_device,
+            keep_descriptions=keep_descriptions,
+            subject_label=subject_label,
+            session_label=session_label,
+            pseudonyms=pseudonyms,
+            progress=_progress,
+        )
+    _echo(report.anonymize_lines(result))
+    if not report.anonymize_ok(result):
+        raise click.exceptions.Exit(1)
+
+
 # --- reverse and comparison --------------------------------------------------------------------
 
 

@@ -9,11 +9,13 @@ __version__ = version("dcmtether")
 
 # After __version__: the modules below import it from here.
 from dcmtether.api import (
+    AnonymizeResult,
     ConversionResult,
     DcmResult,
     RunResult,
     ScanSummary,
     SeriesInfo,
+    anonymize,
     compare,
     merge_series,
     run,
@@ -24,6 +26,7 @@ from dcmtether.api import (
     to_pmap,
     to_seg,
 )
+from dcmtether.convert.anonymize import AnonymizeError, Exported, NotExported
 from dcmtether.convert.comparison import Difference, Report
 from dcmtether.convert.forward import ConversionError, Outcome
 from dcmtether.convert.manifest import ManifestError
@@ -39,6 +42,8 @@ from dcmtether.dicom.scanning import Status
 from dcmtether.dicom.tether import TetherError
 
 __all__ = [
+    "AnonymizeError",
+    "AnonymizeResult",
     "ConversionError",
     "ConversionResult",
     "DcmResult",
@@ -46,10 +51,12 @@ __all__ = [
     "DerivedError",
     "DerivedMRResult",
     "Difference",
+    "Exported",
     "ManifestError",
     "MergeError",
     "MergeResult",
     "MergedGroup",
+    "NotExported",
     "Outcome",
     "PmapResult",
     "Report",
@@ -62,6 +69,7 @@ __all__ = [
     "TetherError",
     "UidError",
     "__version__",
+    "anonymize",
     "compare",
     "merge_series",
     "run",
