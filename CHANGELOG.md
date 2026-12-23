@@ -7,6 +7,8 @@ file formats).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - Anonymized export (#19): `anonymize DATASET OUTPUT` writes a de-identified copy of a dataset
@@ -265,7 +267,8 @@ First release. Research use only — not for clinical or diagnostic use.
 - The dataset identifies patients, through file names, the manifest and the tethers. Do not
   share it as is.
 
-[Unreleased]: https://github.com/darksim33/dcmtether/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/darksim33/dcmtether/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/darksim33/dcmtether/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/darksim33/dcmtether/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/darksim33/dcmtether/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/darksim33/dcmtether/compare/v0.2.0...v0.3.0
