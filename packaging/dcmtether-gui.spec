@@ -9,10 +9,20 @@ ROOT = Path(SPECPATH).parent
 BUILD = ROOT / "build"
 BUILD.mkdir(exist_ok=True)
 
+logo = Image.open(ROOT / "docs" / "assets" / "logo.png")
 icon = BUILD / "dcmtether.ico"
-Image.open(ROOT / "docs" / "assets" / "logo.png").save(
-    icon, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-)
+logo.save(icon, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+# The window icons are made from the same logo, so the exe and the window never differ. They are
+# written into the source tree, because the Python package (wheel) ships them too: commit them
+# when the logo changes. A file is only rewritten when its content differs.
+for size in (32, 64, 256):
+    target = ROOT / "src" / "dcmtether" / "gui" / f"icon-{size}.png"
+    staged = BUILD / target.name
+    logo.resize((size, size), Image.Resampling.LANCZOS).save(staged)
+    if not target.is_file() or target.read_bytes() != staged.read_bytes():
+        target.write_bytes(staged.read_bytes())
+        print(f"Updated {target.relative_to(ROOT)} from docs/assets/logo.png")
 
 # The window icons (dcmtether/gui/icon-*.png) are package data, collected below.
 # Found through package metadata at run time, so invisible to PyInstaller's import analysis:
